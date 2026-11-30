@@ -1,0 +1,153 @@
+{
+  "disk": {
+    "free_bytes": 108415856640
+  },
+  "load_1m": 1.6279296875,
+  "processes": [
+    "  12107       0 66.6  0.2 10416  18032 S    python3 -",
+    "  11874     131 55.9  8.9 371168 2690224 SLsl /usr/bin/python3 /home/pi/PyRpiCamController/CamController/Main.py",
+    "  11893     128 52.8  4.7 197216 906032 SLsl ffmpeg -hide_banner -loglevel warning -use_wallclock_as_timestamps 1 -f mjpeg -thread_queue_size 16 -i pipe:0 -f lavfi -thread_queue_size 16 -i anullsrc=channel_layout=stereo:sample_rate=44100 -vf scale=in_range=full:out_range=tv,format=yuv420p -c:v libx264 -pix_fmt yuv420p -color_range tv -profile:v main -level 5.1 -r 10 -fps_mode cfr -g 20 -keyint_min 10 -sc_threshold 0 -b:v 2500k -maxrate 2500k -bufsize 5000k -preset ultrafast -c:a aac -b:a 96k -f flv rtmps://a.rtmp.youtube.com/live2/7xsg-bp77-w4ac-safu-5r7v",
+    "    315    6024  9.2  0.0     0      0 S    [w1_bus_master1]",
+    "  12097       0  5.2  0.2 10896  20016 Ss   sshd: pi [priv]",
+    "  11953     123  0.8  0.2 10224  24768 S    curl -sS http://127.0.0.1:8554/stream.mjpg -o /tmp/real_pi_stream.mjpeg",
+    "      1    6029  0.0  0.3 12864 169472 Ss   /sbin/init",
+    "   5454    3973  0.0  1.0 43312  54656 S    /usr/bin/python3 /usr/bin/gunicorn -w 2 -b 0.0.0.0:80 --access-logfile - --error-logfile - --capture-output --log-level info web_app:app",
+    "   5453    3973  0.0  1.1 46880  58240 S    /usr/bin/python3 /usr/bin/gunicorn -w 2 -b 0.0.0.0:80 --access-logfile - --error-logfile - --capture-output --log-level info web_app:app",
+    "  11647     145  0.0  0.2 10704  19968 Ss   /lib/systemd/systemd --user",
+    "    309    6024  0.0  0.3 14320  42352 Ss   /lib/systemd/systemd-journald",
+    "    687    6022  0.0  0.1  4704   9040 Ss   /usr/bin/dbus-daemon --system --address=systemd: --nofork --nopidfile --systemd-activation --syslog-only"
+  ],
+  "runtime_status": {
+    "awb_enable": false,
+    "awb_mode": "auto",
+    "awb_mode_display": "manual (1.46/2.95)",
+    "cpu_temperature": 58.2,
+    "ds18b20_available": false,
+    "ds18b20_temperature": null,
+    "recorder": {
+      "enabled": false,
+      "forwarder": {
+        "forward_errors": 0,
+        "forwarder_running": false,
+        "frames_seen": 0,
+        "frames_sent": 0
+      },
+      "publisher": null,
+      "running": false
+    },
+    "timestamp": 1796022704.5784194,
+    "youtube": {
+      "enabled": true,
+      "forwarder": {
+        "forward_errors": 0,
+        "forwarder_running": true,
+        "frame_interval": 0.1,
+        "frame_interval_with_clients": 0.1,
+        "frames_seen": 2479,
+        "frames_sent": 2479,
+        "frames_skipped": 0
+      },
+      "frame_interval": 0.1,
+      "frame_interval_with_clients": 0.1,
+      "publisher": {
+        "attempt_fps": 19.27,
+        "avg_publish_ms": 0.25,
+        "connection_active": true,
+        "drop_rate_percent": 0.0,
+        "enabled": true,
+        "frame_attempts": 2479,
+        "frame_dropped": 0,
+        "frame_published": 2479,
+        "last_error": null,
+        "last_frame_bytes": 106723,
+        "last_publish_ms": 0.14,
+        "last_success_age_s": 0.0,
+        "max_publish_ms": 4.38,
+        "process_pid": 11893,
+        "publish_errors": 0,
+        "published_fps": 19.27,
+        "retry_count": 0,
+        "retry_delay_s": 5.0,
+        "runtime_seconds": 128.6
+      },
+      "running": true
+    }
+  },
+  "stream_file_size_bytes": 264728576,
+  "stream_status": {
+    "actual_fps": 20.0,
+    "awb_enable": false,
+    "awb_mode": "auto",
+    "awb_mode_display": "manual (1.46/2.95)",
+    "cpu_cores": 4,
+    "cpu_load_1min": 1.66,
+    "cpu_load_percent": 41.5,
+    "cpu_temperature": 58.2,
+    "disk_free_bytes": 108415098880,
+    "disk_path": "/home/pi/shared/images/",
+    "disk_total_bytes": 120534417408,
+    "ds18b20_available": false,
+    "ds18b20_temperature": null,
+    "framerate": 20,
+    "port": 8554,
+    "recorder": {
+      "enabled": false,
+      "forwarder": {
+        "forward_errors": 0,
+        "forwarder_running": false,
+        "frames_seen": 0,
+        "frames_sent": 0
+      },
+      "publisher": null,
+      "running": false
+    },
+    "resolution": [
+      1920,
+      1080
+    ],
+    "running": true,
+    "stream_capture_mode": "active",
+    "stream_clients": 1,
+    "stream_idling": false,
+    "temperature_timestamp": 1796022705.0834284,
+    "url": "http://ba4bb76f.local:8554",
+    "youtube": {
+      "enabled": true,
+      "forwarder": {
+        "forward_errors": 0,
+        "forwarder_running": true,
+        "frame_interval": 0.1,
+        "frame_interval_with_clients": 0.1,
+        "frames_seen": 2489,
+        "frames_sent": 2489,
+        "frames_skipped": 0
+      },
+      "frame_interval": 0.1,
+      "frame_interval_with_clients": 0.1,
+      "publisher": {
+        "attempt_fps": 19.28,
+        "avg_publish_ms": 0.25,
+        "connection_active": true,
+        "drop_rate_percent": 0.0,
+        "enabled": true,
+        "frame_attempts": 2489,
+        "frame_dropped": 0,
+        "frame_published": 2489,
+        "last_error": null,
+        "last_frame_bytes": 108317,
+        "last_publish_ms": 0.11,
+        "last_success_age_s": 0.0,
+        "max_publish_ms": 4.38,
+        "process_pid": 11893,
+        "publish_errors": 0,
+        "published_fps": 19.28,
+        "retry_count": 0,
+        "retry_delay_s": 5.0,
+        "runtime_seconds": 129.1
+      },
+      "running": true
+    }
+  },
+  "thermal_milli_c": 57300,
+  "timestamp": 1796022704.9145486
+}

@@ -83,3 +83,42 @@ def test_successful_transition_commits_target_state():
 
     assert loop._currentstate is target
     assert target.initialize_calls == 1
+
+
+def test_same_state_transition_is_noop():
+    loop = object.__new__(MainLoop)
+    active = _State()
+    loop._settings = _Settings()
+    loop._hardware_config = {}
+    loop._initState = active
+    loop._currentstate = active
+    loop.states = {
+        StateName.INIT: active,
+    }
+
+    loop.set_state(StateName.INIT)
+
+    assert loop._currentstate is active
+    assert active.cleanup_calls == 0
+    assert active.initialize_calls == 0
+
+
+def test_reentrant_transition_request_is_ignored():
+    loop = object.__new__(MainLoop)
+    active = _State()
+    target = _State()
+    loop._settings = _Settings()
+    loop._hardware_config = {}
+    loop._initState = active
+    loop._currentstate = active
+    loop._state_transition_in_progress = True
+    loop.states = {
+        StateName.INIT: active,
+        StateName.POST: target,
+    }
+
+    loop.set_state(StateName.POST)
+
+    assert loop._currentstate is active
+    assert active.cleanup_calls == 0
+    assert target.initialize_calls == 0

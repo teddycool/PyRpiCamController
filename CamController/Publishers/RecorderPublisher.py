@@ -141,7 +141,7 @@ class RecorderPublisher(PublisherBase):
         self._writer_thread = threading.Thread(
             target=self._writer_loop,
             name="RecorderWriteWorker",
-            daemon=False,
+            daemon=True,
         )
         self._writer_thread.start()
 
@@ -151,6 +151,32 @@ class RecorderPublisher(PublisherBase):
             daemon=True,
         )
         self._stderr_thread.start()
+
+    def _stop_ffmpeg_process(self, wait_timeout: float = 5.0):
+        """Stop recorder FFmpeg process and clear handle."""
+        process = self._ffmpeg_process
+        if process is None:
+            return
+
+        try:
+            if process.stdin:
+                process.stdin.close()
+        except Exception as e:
+            logger.debug("Recorder FFmpeg stdin close failed: %s", e)
+
+        try:
+            process.wait(timeout=wait_timeout)
+        except subprocess.TimeoutExpired:
+            logger.warning("Recorder FFmpeg did not exit in time, killing...")
+            try:
+                process.kill()
+                process.wait(timeout=2)
+            except Exception as kill_err:
+                logger.warning("Recorder FFmpeg force-kill failed: %s", kill_err)
+        except Exception as e:
+            logger.warning("Recorder FFmpeg shutdown error: %s", e)
+        finally:
+            self._ffmpeg_process = None
 
     def _stderr_loop(self):
         try:
@@ -316,31 +342,27 @@ class RecorderPublisher(PublisherBase):
 
     def cleanup(self):
         self._thread_stop = True
+        writer_thread = self._writer_thread
 
         if self._queue is not None:
             try:
                 self._queue.put(None, block=False)
             except queue.Full:
-                pass
+                logger.debug("Recorder queue full while sending stop sentinel")
 
-        if self._writer_thread is not None and self._writer_thread.is_alive():
+        # Stop FFmpeg before waiting for writer thread to avoid blocked stdin writes.
+        self._stop_ffmpeg_process()
+
+        if writer_thread is not None and writer_thread is not threading.current_thread() and writer_thread.is_alive():
             try:
-                self._writer_thread.join(timeout=2)
-            except Exception:
-                pass
+                writer_thread.join(timeout=3)
+                if writer_thread.is_alive():
+                    logger.warning("Recorder writer thread did not exit within timeout")
+            except Exception as e:
+                logger.warning("Error while joining recorder writer thread: %s", e)
         self._writer_thread = None
-
-        if self._ffmpeg_process is not None:
-            try:
-                if self._ffmpeg_process.stdin:
-                    self._ffmpeg_process.stdin.close()
-                self._ffmpeg_process.wait(timeout=5)
-            except Exception:
-                try:
-                    self._ffmpeg_process.kill()
-                except Exception:
-                    pass
-            self._ffmpeg_process = None
+        self._stderr_thread = None
+        self.enabled = False
 
 
 sys.modules.setdefault("Publishers.RecorderPublisher", sys.modules[__name__])

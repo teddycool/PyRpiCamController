@@ -24,6 +24,14 @@ class PostState(BaseState.BaseState):
         self._image_processor = None
         self._publishers = []
         self._lastsent = 0
+        self._stage_ms = {
+            "camera_capture": 0.0,
+            "vision_processing": 0.0,
+            "jpeg_encode": 0.0,
+            "publisher_total": 0.0,
+            "total_capture": 0.0,
+            "capture_attempts": 0,
+        }
         return
 
     def initialize(self, settings):
@@ -57,7 +65,10 @@ class PostState(BaseState.BaseState):
         for pub_type, pub_settings in settings["Cam"]["publishers"].items():
             if pub_type == "url" and pub_settings.get("publish", True):
                 from Publishers.HttpPublisher import HttpPublisher
-                publisher = HttpPublisher()
+                location = pub_settings.get("location", "")
+                if isinstance(location, dict):
+                    location = location.get("value", "")
+                publisher = HttpPublisher(location if isinstance(location, str) else "")
                 publisher.initialize(settings)
                 self._publishers.append(publisher)
             elif pub_type == "file" and pub_settings.get("publish", True):
@@ -78,50 +89,46 @@ class PostState(BaseState.BaseState):
             logger.debug ("PostState will try to update and send new image..")       
             currentImage = None
             camupdated = False
-            try:       
+            capture_started = time.perf_counter()
+            try:
                 context._display.image_post()
+                camera_started = time.perf_counter()
                 self._cam.update()
-                camupdated = True   
+                camupdated = True
+                self._stage_ms["camera_capture"] = (time.perf_counter() - camera_started) * 1000.0
             except Exception as e:
                 logger.error(f"PostState update failed. Cam will try to continue. Exception: {e}", exc_info=True)
 
             try:
-                if  camupdated:  #Update of image buffer was successful                    
+                if camupdated:
                     current_image = self._cam.current_image
                     current_metadata = self._cam.current_metadata
 
                     if current_image is None:
                         logger.error("Camera returned no image, skipping processing and upload.")
                     else:
-                        # Process image through vision pipeline
+                        vision_started = time.perf_counter()
                         processed_image, enriched_metadata = self._image_processor.process(
                             current_image,
                             current_metadata
                         )
-                        
-                        # Use processed image for encoding
+                        self._stage_ms["vision_processing"] = (time.perf_counter() - vision_started) * 1000.0
                         currentImage = processed_image
-                        
-                        # Log processing results
-                        if 'processors' in enriched_metadata:
-                            for processor_name, processor_data in enriched_metadata['processors'].items():
-                                if 'motion_analysis' in processor_data:
-                                    motion_info = processor_data['motion_analysis']
-                                    logger.debug(f"Motion detection: {motion_info['motion_detected']} ({motion_info['changed_pixels']} pixels)")
-                        
+
                         # Encode and publish the processed image
                         try:
-                            # Merge camera metadata with processing metadata
                             final_metadata = current_metadata.copy() if current_metadata else {}
                             if enriched_metadata:
                                 final_metadata.update(enriched_metadata)
 
+                            encode_started = time.perf_counter()
                             encode_ext = ".jpg"
                             ok, encoded_image = cv2.imencode(encode_ext, currentImage)
+                            self._stage_ms["jpeg_encode"] = (time.perf_counter() - encode_started) * 1000.0
                             if not ok:
                                 raise RuntimeError(f"Open-cv imencode failed for format {encode_ext}")
 
-                            # Publish one shared encoding to all publishers.
+                            publisher_started = time.perf_counter()
                             for publisher in self._publishers:
                                 if publisher.publish(encoded_image, final_metadata):
                                     logger.debug(
@@ -134,13 +141,16 @@ class PostState(BaseState.BaseState):
                                         "Publisher %s failed to publish image",
                                         type(publisher).__name__,
                                     )
+                            self._stage_ms["publisher_total"] = (time.perf_counter() - publisher_started) * 1000.0
                         except Exception as e:
                             logger.error(f"Open-cv imencode failed. Cam will try to continue. Exception: {e}", exc_info=True)
                 else:
                     logger.error("currentImage is None, skipping processing and upload.")
-            except:                
+            except:
                 logger.warning ("PostState update catched an exception but will continue. %s" % str(sys.exc_info()))
             finally:
+                self._stage_ms["total_capture"] = (time.perf_counter() - capture_started) * 1000.0
+                self._stage_ms["capture_attempts"] += 1
                 self._lastsent = time.time()
                 context._display.off()
         return
@@ -169,6 +179,7 @@ class PostState(BaseState.BaseState):
             "publisher_count": len(getattr(self, "_publishers", [])),
             "camera": camera_metrics,
             "publishers": publisher_metrics,
+            "stages_ms": dict(getattr(self, "_stage_ms", {})),
         }
     
    

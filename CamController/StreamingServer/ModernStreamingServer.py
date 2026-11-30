@@ -20,7 +20,7 @@ import io
 import logging
 import socketserver
 from http import server
-from threading import Condition, Thread
+from threading import Condition, Thread, Lock
 import time
 import socket
 from typing import Optional, Dict, Any
@@ -439,6 +439,14 @@ class StreamingHandler(server.BaseHTTPRequestHandler):
             self.send_header('Content-Type', 'multipart/x-mixed-replace; boundary=FRAME')
             self.end_headers()
 
+            slow_client_protection = bool(settings_manager.get('Stream.slow_client_protection_enabled', False))
+            write_timeout_ms = int(settings_manager.get('Stream.slow_client_write_timeout_ms', 1500))
+            max_consecutive_timeouts = int(settings_manager.get('Stream.slow_client_max_consecutive_timeouts', 3))
+            write_timeout_s = max(0.2, write_timeout_ms / 1000.0)
+
+            if slow_client_protection and hasattr(self.connection, "settimeout"):
+                self.connection.settimeout(write_timeout_s)
+
             # Keep the legacy local-stream behavior: browsers can be slow, and
             # aggressively disconnecting a client here causes the visible lag
             # that reappears on Pi5 even while external publishers continue to
@@ -446,6 +454,7 @@ class StreamingHandler(server.BaseHTTPRequestHandler):
             # 1.6.1 stream path instead of applying a per-frame write budget.
             try:
                 loop_count = 0
+                consecutive_timeouts = 0
                 while True:
                     frame = output.get_frame(timeout=5.0)
                     if frame is None:
@@ -462,7 +471,27 @@ class StreamingHandler(server.BaseHTTPRequestHandler):
                         self.wfile.write(frame)
                         self.wfile.write(b'\r\n')
                         self.wfile.flush()
+                        consecutive_timeouts = 0
+                    except socket.timeout as e:
+                        consecutive_timeouts += 1
+                        if hasattr(streaming_server, "record_slow_client_timeout"):
+                            streaming_server.record_slow_client_timeout()
+                        logger.warning(
+                            "Local MJPEG stream: write timeout after %.3fs for frame #%s (%s bytes), "
+                            "consecutive=%s/%s",
+                            time.monotonic() - frame_start,
+                            loop_count,
+                            len(frame),
+                            consecutive_timeouts,
+                            max_consecutive_timeouts,
+                        )
+                        if not slow_client_protection or consecutive_timeouts < max_consecutive_timeouts:
+                            continue
+                        logger.warning("Local MJPEG stream: disconnecting slow client after repeated write timeouts")
+                        break
                     except Exception as e:
+                        if hasattr(streaming_server, "record_stream_write_error"):
+                            streaming_server.record_stream_write_error()
                         logger.warning(
                             "Local MJPEG stream: write failed after %.3fs for frame #%s (%s bytes): %s",
                             time.monotonic() - frame_start,
@@ -485,6 +514,8 @@ class StreamingHandler(server.BaseHTTPRequestHandler):
             finally:
                 with output.condition:
                     output.clients -= 1
+                if hasattr(streaming_server, "record_client_disconnect"):
+                    streaming_server.record_client_disconnect()
                 logger.info(f"Local MJPEG stream: client disconnected. Remaining clients: {output.clients}")
                 
         except Exception as e:
@@ -507,6 +538,10 @@ class StreamingHandler(server.BaseHTTPRequestHandler):
                 'actual_fps': actual_fps,
                 'port': settings_manager.get('Stream.port'),
                 'clients': getattr(streaming_server.output, 'clients', 0) if streaming_server and streaming_server.output else 0,
+                'slow_client_protection_enabled': bool(settings_manager.get('Stream.slow_client_protection_enabled', False)),
+                'slow_client_disconnects': getattr(streaming_server, 'slow_client_disconnects', 0) if streaming_server else 0,
+                'slow_client_write_timeouts': getattr(streaming_server, 'slow_client_write_timeouts', 0) if streaming_server else 0,
+                'stream_write_errors': getattr(streaming_server, 'stream_write_errors', 0) if streaming_server else 0,
                 'timestamp': time.time()
             }
             
@@ -572,15 +607,49 @@ class CameraStreamer:
         self._current_stream_framerate = None
         self._framerate_monitor_thread = None
         self._force_active_framerate = False
+        self._stream_metrics_lock = Lock()
+        self.slow_client_disconnects = 0
+        self.slow_client_write_timeouts = 0
+        self.stream_write_errors = 0
+
+    def _wake_output_waiters(self) -> None:
+        """Wake any threads blocked waiting for the next encoded frame."""
+        try:
+            if self.output is None:
+                return
+            condition = getattr(self.output, "condition", None)
+            if condition is None or not hasattr(condition, "__enter__") or not hasattr(condition, "notify_all"):
+                return
+            with condition:
+                condition.notify_all()
+        except Exception as e:
+            logger.debug("Failed to wake output waiters during shutdown: %s", e)
 
     def set_force_active_framerate(self, enabled: bool) -> None:
         """Force active stream framerate regardless of local client count."""
         self._force_active_framerate = bool(enabled)
+
+    def record_slow_client_timeout(self) -> None:
+        with self._stream_metrics_lock:
+            self.slow_client_write_timeouts += 1
+
+    def record_stream_write_error(self) -> None:
+        with self._stream_metrics_lock:
+            self.stream_write_errors += 1
+
+    def record_client_disconnect(self) -> None:
+        with self._stream_metrics_lock:
+            self.slow_client_disconnects += 1
         
     def initialize(self, settings: Dict[str, Any]) -> bool:
         """Initialize camera and streaming server with settings"""
         try:
             logger.info("Initializing camera streamer...")
+
+            with self._stream_metrics_lock:
+                self.slow_client_disconnects = 0
+                self.slow_client_write_timeouts = 0
+                self.stream_write_errors = 0
             
             # Get camera type from hardware config
             cam_chip = settings.get('CamChip', 'PiCam3')
@@ -736,6 +805,11 @@ class CameraStreamer:
                 actual_fps = None
             clients = getattr(self.output, "clients", 0)
 
+        with self._stream_metrics_lock:
+            slow_disconnects = self.slow_client_disconnects
+            slow_timeouts = self.slow_client_write_timeouts
+            write_errors = self.stream_write_errors
+
         return {
             "active": bool(self.running and self.server is not None),
             "encoded_stream": bool(self._encoded_stream),
@@ -747,30 +821,60 @@ class CameraStreamer:
             "actual_fps": actual_fps,
             "clients": clients,
             "port": settings_manager.get('Stream.port'),
+            "slow_client_protection_enabled": bool(settings_manager.get('Stream.slow_client_protection_enabled', False)),
+            "slow_client_disconnects": slow_disconnects,
+            "slow_client_write_timeouts": slow_timeouts,
+            "stream_write_errors": write_errors,
         }
     
     def stop(self):
         """Stop streaming and cleanup resources"""
+        logger.info("Stopping camera streamer...")
+
+        self.running = False
+        self._encoded_stream = False
+        self._wake_output_waiters()
+
         try:
-            logger.info("Stopping camera streamer...")
-            
-            self.running = False
-            self._encoded_stream = False
-            
-            # Stop server
             if self.server:
                 self.server.shutdown()
                 self.server.server_close()
-            
-            # Stop camera
+        except Exception as e:
+            logger.warning("Error while shutting down streaming server: %s", e)
+        finally:
+            self.server = None
+
+        try:
+            if self.server_thread and self.server_thread.is_alive():
+                self.server_thread.join(timeout=3.0)
+                if self.server_thread.is_alive():
+                    logger.warning("Streaming server thread did not exit within timeout")
+        except Exception as e:
+            logger.warning("Error while joining streaming server thread: %s", e)
+        finally:
+            self.server_thread = None
+
+        try:
+            if self._framerate_monitor_thread and self._framerate_monitor_thread.is_alive():
+                self._framerate_monitor_thread.join(timeout=2.0)
+                if self._framerate_monitor_thread.is_alive():
+                    logger.warning("Framerate monitor thread did not exit within timeout")
+        except Exception as e:
+            logger.warning("Error while joining framerate monitor thread: %s", e)
+        finally:
+            self._framerate_monitor_thread = None
+
+        try:
             if self.cam:
                 self.cam.stop()
-                self.cam = None
-            
-            logger.info("Camera streamer stopped")
-            
         except Exception as e:
-            logger.error(f"Error stopping camera streamer: {e}")
+            logger.warning("Error while stopping camera interface: %s", e)
+        finally:
+            self.cam = None
+            self.output = None
+            self._current_stream_framerate = None
+
+        logger.info("Camera streamer stopped")
     
     def is_running(self) -> bool:
         """Check if streaming is active"""

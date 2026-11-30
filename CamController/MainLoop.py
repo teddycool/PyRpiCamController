@@ -9,11 +9,14 @@ from hwconfig import hwconfig1 as hwconfig
 
 import logging
 import os
+import fcntl
 from pathlib import Path
 import subprocess
 import shutil
+import threading
 import time
 from typing import Any
+from contextlib import contextmanager
 
 import RPi.GPIO as GPIO
 
@@ -31,6 +34,59 @@ import json
 import MetricsLogger
 
 logger = logging.getLogger("cam.mainloop")
+
+RELOAD_REQUEST_FILE = "/tmp/cam_reload_settings.txt"
+RELOAD_REQUEST_LOCK_FILE = "/tmp/cam_reload_settings.lock"
+
+
+@contextmanager
+def _reload_request_lock_context(exclusive: bool = False):
+    """Synchronize restart request file access with web process writers."""
+    lock_fd = None
+    lock_mode = fcntl.LOCK_EX if exclusive else fcntl.LOCK_SH
+
+    try:
+        lock_fd = os.open(RELOAD_REQUEST_LOCK_FILE, os.O_RDONLY | os.O_CREAT, 0o644)
+        fcntl.flock(lock_fd, lock_mode)
+        yield
+    finally:
+        if lock_fd is not None:
+            try:
+                fcntl.flock(lock_fd, fcntl.LOCK_UN)
+            except Exception:
+                pass
+            try:
+                os.close(lock_fd)
+            except Exception:
+                pass
+
+
+def _consume_reload_request() -> str | None:
+    """Atomically read and clear pending reload request, if any."""
+    with _reload_request_lock_context(exclusive=True):
+        if not os.path.exists(RELOAD_REQUEST_FILE):
+            return None
+
+        try:
+            with open(RELOAD_REQUEST_FILE, 'r', encoding='utf-8') as handle:
+                reload_type = handle.read().strip()
+        except OSError as exc:
+            logger.warning("Failed to read reload request file: %s", exc)
+            return None
+
+        try:
+            os.remove(RELOAD_REQUEST_FILE)
+        except OSError as exc:
+            logger.warning("Failed to remove reload request file: %s", exc)
+
+        temp_path = RELOAD_REQUEST_FILE + ".tmp"
+        if os.path.exists(temp_path):
+            try:
+                os.remove(temp_path)
+            except OSError:
+                pass
+
+        return reload_type
 
 #States: Init. Idle, Post, (ImageStream)
 
@@ -86,6 +142,8 @@ class MainLoop:
 
         # Main-loop workload throttling
         self._runtime_status_interval = 0.5
+        self._state_transition_lock = threading.RLock()
+        self._state_transition_in_progress = False
         
         logger.info("Starting temperature monitor initialization...")
               
@@ -429,15 +487,9 @@ class MainLoop:
     def _check_settings_reload_request(self):
         """Check for settings reload requests from web interface."""
         try:
-            reload_file = "/tmp/cam_reload_settings.txt"
-            if not os.path.exists(reload_file):
+            reload_type = _consume_reload_request()
+            if not reload_type:
                 return
-
-            with open(reload_file, 'r') as f:
-                reload_type = f.read().strip()
-
-            # Remove request file immediately to avoid repeated processing.
-            os.remove(reload_file)
 
             logger.info("Settings reload requested: %s", reload_type)
 
@@ -449,49 +501,67 @@ class MainLoop:
         except Exception as e:
             logger.error("Error processing settings reload request: %s", e)
 
- 
     def set_state(self, state_name: StateName | str):
-        if isinstance(state_name, str):
-            state_name = StateName(state_name)
+        transition_lock = getattr(self, "_state_transition_lock", None)
+        if transition_lock is None:
+            transition_lock = threading.RLock()
+            self._state_transition_lock = transition_lock
 
-        logger.info("Changing state to: %s", state_name.value)
-        previous_state = getattr(self, "_currentstate", None)
-        target_state = self.states[state_name]
+        with transition_lock:
+            if getattr(self, "_state_transition_in_progress", False):
+                logger.warning("State transition already in progress; ignoring request for %s", state_name)
+                return
 
-        # Stop/cleanup previous state resources before switching.
-        if previous_state is not None:
+            self._state_transition_in_progress = True
+
             try:
-                previous_state.cleanup()
-            except Exception as e:
-                logger.warning("Failed to cleanup previous state cleanly: %s", e)
+                if isinstance(state_name, str):
+                    state_name = StateName(state_name)
 
-        # Merge hardware config with settings manager data
-        settings_dict = dict(self._settings.get_dict())  # Convert SettingsDict to regular dict
-        settings_dict.update(self._hardware_config)  # Add hardware configuration to settings
+                logger.info("Changing state to: %s", state_name.value)
+                previous_state = getattr(self, "_currentstate", None)
+                target_state = self.states[state_name]
 
-        try:
-            target_state.initialize(settings_dict)
-        except Exception:
-            logger.exception("Failed to initialize state %s", state_name.value)
-            fallback_state = previous_state
-            if fallback_state is None and target_state is not self._initState:
-                fallback_state = self._initState
+                if previous_state is target_state:
+                    logger.info("State %s already active; skipping transition", state_name.value)
+                    return
 
-            if fallback_state is not None and fallback_state is not target_state:
+                # Stop/cleanup previous state resources before switching.
+                if previous_state is not None:
+                    try:
+                        previous_state.cleanup()
+                    except Exception as e:
+                        logger.warning("Failed to cleanup previous state cleanly: %s", e)
+
+                # Merge hardware config with settings manager data
+                settings_dict = dict(self._settings.get_dict())  # Convert SettingsDict to regular dict
+                settings_dict.update(self._hardware_config)  # Add hardware configuration to settings
+
                 try:
-                    fallback_state.initialize(settings_dict)
-                    self._currentstate = fallback_state
-                    logger.warning(
-                        "Restored state %s after %s initialization failed",
-                        type(fallback_state).__name__,
-                        state_name.value,
-                    )
+                    target_state.initialize(settings_dict)
                 except Exception:
-                    logger.exception("Failed to restore previous state")
-            raise
+                    logger.exception("Failed to initialize state %s", state_name.value)
+                    fallback_state = previous_state
+                    if fallback_state is None and target_state is not self._initState:
+                        fallback_state = self._initState
 
-        self._currentstate = target_state
-        logger.info("State changed to: %s", state_name.value)
+                    if fallback_state is not None and fallback_state is not target_state:
+                        try:
+                            fallback_state.initialize(settings_dict)
+                            self._currentstate = fallback_state
+                            logger.warning(
+                                "Restored state %s after %s initialization failed",
+                                type(fallback_state).__name__,
+                                state_name.value,
+                            )
+                        except Exception:
+                            logger.exception("Failed to restore previous state")
+                    raise
+
+                self._currentstate = target_state
+                logger.info("State changed to: %s", state_name.value)
+            finally:
+                self._state_transition_in_progress = False
 
 
     def stop(self):
