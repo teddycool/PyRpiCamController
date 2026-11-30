@@ -1,0 +1,31 @@
+{
+  "disk": {
+    "free_bytes": 110042103808
+  },
+  "load_1m": 0.126953125,
+  "processes": [
+    "   6292       0 66.6  0.2 10416  18032 S    python3 -",
+    "   6263       7 19.9  9.3 387904 1481664 SLsl /usr/bin/python3 /home/pi/PyRpiCamController/CamController/Main.py",
+    "    315    2581  9.2  0.0     0      0 S    [w1_bus_master1]",
+    "   6283       0  6.2  0.2 10896  20016 Ss   sshd: pi [priv]",
+    "   6167       9  0.6  0.2 10688  19968 Ss   /lib/systemd/systemd --user",
+    "      1    2587  0.1  0.3 12864 169472 Ss   /sbin/init",
+    "   5454     530  0.0  1.0 43264  54656 S    /usr/bin/python3 /usr/bin/gunicorn -w 2 -b 0.0.0.0:80 --access-logfile - --error-logfile - --capture-output --log-level info web_app:app",
+    "   5453     530  0.0  1.0 43328  54720 S    /usr/bin/python3 /usr/bin/gunicorn -w 2 -b 0.0.0.0:80 --access-logfile - --error-logfile - --capture-output --log-level info web_app:app",
+    "   5451     530  0.0  0.7 29216  38288 Ss   /usr/bin/python3 /usr/bin/gunicorn -w 2 -b 0.0.0.0:80 --access-logfile - --error-logfile - --capture-output --log-level info web_app:app",
+    "    687    2579  0.0  0.1  4688   9040 Ss   /usr/bin/dbus-daemon --system --address=systemd: --nofork --nopidfile --systemd-activation --syslog-only",
+    "    309    2581  0.0  0.2 11296  25888 Ss   /lib/systemd/systemd-journald",
+    "     39    2587  0.0  0.0     0      0 I    [kworker/u18:0-kvfree_rcu_reclaim]"
+  ],
+  "runtime_status": {
+    "awb_enable": false,
+    "awb_mode": "auto",
+    "awb_mode_display": "manual (1.46/2.95)",
+    "cpu_temperature": 49.4,
+    "ds18b20_available": false,
+    "ds18b20_temperature": null,
+    "timestamp": 1796019261.8943117
+  },
+  "thermal_milli_c": 50150,
+  "timestamp": 1796019262.100379
+}

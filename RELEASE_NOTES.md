@@ -18,6 +18,31 @@ Release date: 2026-09-07
 
 - [Add validation notes]
 
+## Unreleased (main)
+
+Release date: 2026-11-30
+
+### P0 hardening checklist
+
+- [x] Service-action endpoint serialization for concurrent web requests (`apply-and-restart`, pause/play, reboot, shutdown, WB calibration).
+- [x] Restart request coalescing to avoid duplicate restart storms under repeated Apply calls.
+- [x] Cross-worker service-action metrics persistence with lock + atomic replace.
+- [x] Service-action metrics reset endpoint for controlled validation runs.
+- [x] Metrics retention cap to bound telemetry file growth.
+- [x] Pending-settings persistence hardened with lock + atomic read/modify/write (lost-update protection).
+- [x] Bulk settings update optimization: one settings save + one pending-change write per request.
+- [x] Restart request handoff hardened end-to-end with shared lock file + atomic request write (web) + atomic consume-and-clear (main loop).
+
+### Validation
+
+- Focused unit tests added/updated for web service actions, bulk settings update path, and reload-request consumption path.
+- Local focused test runs passed after each incremental change.
+- Real Raspberry Pi validation completed after each step (`192.168.68.119`), including:
+  - concurrent service-action behavior and lock contention responses,
+  - metrics aggregation/reset/retention behavior,
+  - pending-change race safety under concurrent writes,
+  - restart request coalescing and main-loop consumption.
+
 ## v1.8.3
 
 Release date: 2026-09-02
