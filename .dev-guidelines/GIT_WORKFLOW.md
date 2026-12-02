@@ -28,7 +28,7 @@ This project uses **trunk-based development** (main only for releases).
 
 - `feat:` New feature or capability
 - `fix:` Bug fix
-- `docs:` Documentation changes (INSTALLATION.md, USER_GUIDE.md, etc.)
+- `docs:` Documentation changes (docs/INSTALLATION.md, docs/USER_GUIDE.md, etc.)
 - `refactor:` Code restructuring (no behavior change)
 - `test:` New or updated tests
 - `chore:` Tooling, build scripts, environment setup
@@ -68,14 +68,14 @@ Solution: Call _ensure_smb_permissions() after publish() and run
 startup healing script via camcontroller.service ExecStartPre.
 
 Fixes #45
-Related-to: SMB_FILE_SHARING.md update
+Related-to: docs/SMB_FILE_SHARING.md update
 ```
 
 ```
 docs: update USER_GUIDE to reflect new WiFi SSID format
 
 Added clarification that SSID defaults to "CamController-<SERIAL>".
-Updated Swedish translation (USER_GUIDE_SWE.md).
+Updated Swedish translation (docs/USER_GUIDE_SWE.md).
 Regenerated PDFs for both languages.
 
 Reviewed-by: Jane User <jane@example.com>
@@ -129,7 +129,7 @@ Examples:
 ### Before Release Day
 
 1. **Update VERSION file** at project root with new version
-2. **Update RELEASE_NOTES.md** with:
+2. **Update docs/RELEASE_NOTES.md** with:
    - New version number
    - List of features added
    - List of bugs fixed
@@ -137,16 +137,16 @@ Examples:
    - Installation/upgrade notes if applicable
 3. **Run full smoke test suite** (see SMOKE_TESTS.md checklist in README.md)
 4. **Verify documentation is current:**
-   - INSTALLATION.md ← New dependencies?
-   - TROUBLESHOOTING.md ← New error scenarios?
-   - USER_GUIDE.md (EN + SWE) ← Behavior changes?
+   - docs/INSTALLATION.md ← New dependencies?
+   - docs/TROUBLESHOOTING.md ← New error scenarios?
+   - docs/USER_GUIDE.md (EN + SWE) ← Behavior changes?
 5. **Regenerate PDFs** if guide was updated:
    ```bash
    .venv/bin/python scripts/generate_pdfs.py
    ```
 6. **Commit release prep:**
    ```bash
-   git add VERSION RELEASE_NOTES.md USER_GUIDE*.md USER_GUIDE*.pdf
+   git add VERSION docs/RELEASE_NOTES.md USER_GUIDE*.md USER_GUIDE*.pdf
    git commit -m "chore: prepare v1.2.3 release
 
    - Updated VERSION, RELEASE_NOTES, user guides
@@ -189,7 +189,7 @@ Examples:
    ```
 6. **Archive release notes** (optional):
    ```bash
-   cp RELEASE_NOTES.md releases/v1.2.3-RELEASE_NOTES.md
+   cp docs/RELEASE_NOTES.md releases/v1.2.3-docs/RELEASE_NOTES.md
    ```
 
 ## File Organization for Releases
@@ -199,12 +199,12 @@ releases/
   v1.2.3/
     PyRpiCamController-1.2.3.tar.gz
     checksums.txt
-    RELEASE_NOTES.md
+    docs/RELEASE_NOTES.md
 build-scripts/
   release_manager.py
   test_package.py
 VERSION
-RELEASE_NOTES.md
+docs/RELEASE_NOTES.md
 ```
 
 ## Rollback Procedure
@@ -262,7 +262,7 @@ git reset --hard HEAD~1
 ## Related Files
 
 - `VERSION` — Current version number
-- `RELEASE_NOTES.md` — User-facing change summary
+- `docs/RELEASE_NOTES.md` — User-facing change summary
 - `ARCHITECTURE.md` — Technical documentation (update if structure changes)
 - `README.md` — Release readiness checklist and smoke test commands
 - `build-scripts/release_manager.py` — Automated release packaging
@@ -294,4 +294,4 @@ python3 tools/provision_fresh_pi.py --help
 
 No git, no manual setup—just a Pi with Pi OS and an IP address.
 
-If backend services are unavailable, use the manual installation path in INSTALLATION.md for local/testing runs without enrollment.
+If backend services are unavailable, use the manual installation path in docs/INSTALLATION.md for local/testing runs without enrollment.

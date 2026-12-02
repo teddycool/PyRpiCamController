@@ -1,0 +1,134 @@
+{
+  "ui": {
+    "title": "Camera Settings",
+    "header": "Camera Controller Settings",
+    "camera_prefix": "Camera",
+    "language": {
+      "label": "Language",
+      "english": "English",
+      "swedish": "Swedish"
+    },
+    "error_camera_state_unavailable": "Could not read camera service state. Please try again.",
+    "camera_service_action_requested": "Camera service action requested.",
+    "error_toggle_camera_service": "Failed to toggle camera service.",
+    "error_toggle_camera_service_retry": "Failed to toggle camera service. Please try again.",
+    "error_device_action_failed": "Failed to complete the device action.",
+    "error_device_action_failed_retry": "Failed to complete the device action. Please try again.",
+    "wb_completed": "White balance calibration completed.",
+    "wb_failed": "White balance calibration failed.",
+    "wb_failed_retry": "White balance calibration failed. Please try again.",
+    "tuple_placeholder": "Enter comma-separated values",
+    "tuple_validation": "Enter values separated by commas (e.g. 640, 480)",
+    "range_label": "Range",
+    "minimum_label": "Minimum",
+    "maximum_label": "Maximum"
+  },
+  "tabs": {
+    "status": "Status",
+    "basic": "Basic Settings",
+    "advanced": "Advanced Settings",
+    "metrics": "📈 Metrics",
+    "docs": "📖 Docs"
+  },
+  "level": {
+    "status_title": "Status",
+    "basic_title": "Basic Settings",
+    "advanced_title": "Advanced Settings",
+    "metrics_title": "Metrics",
+    "docs_title": "Documentation",
+    "status_desc": "Live status overview for streaming and OTA updates.",
+    "basic_desc": "Essential camera settings for normal operation.",
+    "advanced_desc": "Advanced configuration options for experienced users.",
+    "metrics_desc": "Recent structured telemetry from the camera device.",
+    "docs_desc": "Browse guides and reference documentation.",
+    "go_basic": "Go to Basic Settings",
+    "need_more": "Need more options?",
+    "back_basic": "Back to Basic Settings",
+    "back_status": "Back to Status"
+  },
+  "device": {
+    "stop_service": "⏹ Stop Camera Service",
+    "start_service": "▶️ Start Camera Service",
+    "stop_desc": "Stops only the camera service (camcontroller.service). Web GUI, SMB, and OTA services keep running.",
+    "start_desc": "Starts only the camera service (camcontroller.service) again. Web GUI, SMB, and OTA services stay unaffected.",
+    "restart_button": "🔁 Restart Camera",
+    "restart_desc": "Performs a full reboot of the camera device and returns it to normal operation after it starts again.",
+    "shutdown_button": "⏻ Shut Down Camera",
+    "shutdown_desc": "Powers the camera device off completely. After it is off, unplug it and plug it back in to restart it.",
+    "status_ready": "Ready to stop/start the camera service, restart, or shut down the camera device."
+  },
+  "section": {
+    "local_stream": "📹 Local Stream",
+    "updates": "📦 Updates (OTA)",
+    "metrics_history": "📈 Metrics History",
+    "documentation": "📖 Documentation",
+    "apply_changes": "⚙️ Apply Changes"
+  },
+  "apply": {
+    "all_active": "All settings are active - no restart needed",
+    "changed_restart": "⚠️ Settings changed - restart needed to apply:",
+    "button": "🔄 Apply Changes & Restart Service",
+    "restart_label": "ℹ️ Service restart:",
+    "restart_desc": "Applies all settings changes.",
+    "restart_interrupt": "Camera functions will be briefly interrupted during restart."
+  },
+  "modal": {
+    "confirm_action": "Confirm action",
+    "cancel": "Cancel",
+    "ok": "OK",
+    "ok_continue_cancel": "Press OK to continue or Cancel to stop."
+  },
+  "js": {
+    "reboot_title": "Restart Camera Device",
+    "reboot_confirm_button": "OK, reboot",
+    "reboot_status": "Reboot requested. The camera device will restart shortly.",
+    "reboot_warning": "This will force the camera device to reboot. The web interface and stream will disconnect briefly while the device restarts. Click OK only if you want to continue.",
+    "shutdown_title": "Shut Down Camera Device",
+    "shutdown_confirm_button": "OK, shut down",
+    "shutdown_status": "Shutdown requested. After the camera powers off, unplug it and plug it back in to start it again.",
+    "shutdown_warning": "This will power the camera device off completely. It will not restart on its own. After it is fully off, unplug the camera and plug it back in to start it again. Click OK only if you want to continue.",
+    "loading": "⏳ Loading...",
+    "refresh": "🔄 Refresh",
+    "pending_changed": "{count} setting(s) changed - restart needed to apply",
+    "applying_changes": "Applying Changes...",
+    "applying_restart": "Applying changes and restarting service...",
+    "apply_success": "Changes applied successfully - service restart requested...",
+    "apply_failed": "Failed to apply changes - please try again",
+    "apply_error": "Error applying changes - please try again",
+    "mode_save_failed": "Could not save Mode before restart. Please try again.",
+    "mode_save_failed_connection": "Could not save Mode before restart. Please check connection and try again."
+  },
+  "api": {
+    "service": {
+      "restart_pending": "Restart already requested and pending",
+      "no_pending_changes": "No pending changes to apply",
+      "applied_and_restart_requested": "Applied {count} changes and requested full service restart",
+      "busy": "Another service action is already in progress",
+      "reboot_requested": "Reboot requested. The camera device will restart shortly.",
+      "shutdown_requested": "Shutdown requested. After the camera powers off, unplug it and plug it back in to start it again.",
+      "invalid_action": "Invalid action. Use pause or play.",
+      "systemctl_failed": "Service command failed. Ensure sudo permissions allow this action.",
+      "state_mismatch": "Camera service did not reach requested state ({action}). Current active={active}.",
+      "stopped": "Camera service stopped.",
+      "started": "Camera service started.",
+      "metrics_reset": "Service action metrics reset"
+    },
+    "wb": {
+      "stop_failed": "Failed to stop camera service before calibration.",
+      "still_running": "Camera service is still running and blocks calibration.",
+      "calibrated": "White balance calibration completed.",
+      "recovery_restarted": "White balance calibration failed. Camera service was restarted as recovery.",
+      "recovery_failed": "White balance calibration failed. Recovery start failed: {recovery_error}"
+    },
+    "updates": {
+      "disabled": "OTA updates are disabled",
+      "server_url_missing": "OTA server URL not configured",
+      "available": "Update available: v{version}",
+      "up_to_date": "Already up to date",
+      "check_failed": "Update check failed",
+      "none_to_apply": "No update available to apply (current={current_version}, available={available_version})",
+      "apply_initiated": "Update application initiated (v{current_version} → v{available_version})",
+      "apply_failed": "Failed to apply update"
+    }
+  }
+}

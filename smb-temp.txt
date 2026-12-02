@@ -1,7 +1,0 @@
-Hostname: ba4bb76f.local
-Web interface: http://ba4bb76f.local
-Samba share: \\ba4bb76f.local\shared
-SMB authentication (Mode B):
-  Username: ba4bb76f_admin
-  Password: HKemEP8g
-  Credential card: /home/pi/shared/smb_credentials.txt

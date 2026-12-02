@@ -32,6 +32,14 @@ PyRpiCamController is a service-based Raspberry Pi camera system with a state-ma
 - Pending changes use lock-protected, atomic file persistence to remain safe across concurrent web workers.
 - Bulk settings edits are staged in memory and flushed once per request to reduce disk churn.
 
+## Web UI Localization Model
+
+- Web UI language is resolved in this order: query parameter (`lang`) → cookie (`webgui_lang`) → default `en`.
+- UI translation maps are loaded from `WebGui/i18n/<lang>.json`.
+- Settings labels/descriptions/section headers are localized from `WebGui/i18n/settings.<lang>.json`.
+- Current supported languages are English (`en`) and Swedish (`sv`), with a key-based structure prepared for adding more languages.
+- API responses include key-based fields (`message_key`, `error_key`) alongside text fields for backward compatibility.
+
 ## Web Control-Plane Coordination
 
 - Service-control endpoints are serialized via a shared lock so concurrent restart/pause/play/reboot/shutdown/calibration requests cannot overlap unsafely.
@@ -72,7 +80,7 @@ PyRpiCamController is a service-based Raspberry Pi camera system with a state-ma
 ## OTA Architecture
 
 The OTA system is split between device-side update logic and backend release management.
-For detailed daemon/update flow, settings, trigger paths, and failure modes, see `OTA_DAEMON_GUIDE.md`.
+For detailed daemon/update flow, settings, trigger paths, and failure modes, see `docs/OTA_DAEMON_GUIDE.md`.
 
 ### Device-side OTA
 

@@ -187,6 +187,12 @@ Open in browser:
 
 Apply setting changes using **Apply Changes & Restart Service**.
 
+Language selection in Web UI:
+
+- Use the top-right flag selector to switch between English and Swedish.
+- Language preference is stored in a browser cookie (`webgui_lang`).
+- You can also select language via query parameter, for example: `http://your-pi-ip/?lang=sv`.
+
 ### 5) Hardware Configuration
 
 Hardware-specific values live in `CamController/hwconfig.py`.

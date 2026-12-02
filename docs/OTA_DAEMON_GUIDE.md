@@ -262,6 +262,6 @@ Recommended rollout flow:
 
 The full OTA workflow flowchart image is embedded below:
 
-![PyRpiCamController OTA workflow flowchart](_doc/user-initiated-ota-flow.png)
+![PyRpiCamController OTA workflow flowchart](assets/user-initiated-ota-flow.png)
 
 The flowchart covers the user-clicked apply path, backend check, download, checksum, install, verification, unit sync, reboot-required repair path, rollback, and final success/failure states.

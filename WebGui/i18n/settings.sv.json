@@ -1,0 +1,144 @@
+{
+  "sections": {
+    "System": "System",
+    "Updates": "Uppdateringar",
+    "Camera": "Kamera",
+    "Stream": "Stream",
+    "Vision": "Vision",
+    "Storage": "Lagring"
+  },
+  "fields": {
+    "Mode": {
+      "name": "Kameraläge",
+      "description": "Kamerans driftläge"
+    },
+    "OtaEnable": {
+      "name": "OTA-uppdateringar",
+      "description": "Aktivera trådlösa OTA-uppdateringar"
+    },
+    "DeviceName": {
+      "name": "Enhetsnamn",
+      "description": "Beskrivande namn för kameran (t.ex. 'Kök', 'Vardagsrum')"
+    },
+    "UpdateGroup": {
+      "name": "Uppdateringskanal",
+      "description": "Välj uppdateringskanal: Production (stabil), Beta (förhandsvisning) eller Development (endast testenheter)"
+    },
+    "OTA.server_url": {
+      "name": "OTA-server URL",
+      "description": "Server-URL för OTA-uppdateringar"
+    },
+    "OTA.check_interval": {
+      "name": "Uppdateringsintervall (s)",
+      "description": "Hur ofta uppdateringar ska kontrolleras, i sekunder"
+    },
+    "OTA.auto_apply": {
+      "name": "Installera uppdateringar automatiskt",
+      "description": "Installera uppdateringar automatiskt när de hittas (rekommenderas inte)"
+    },
+    "OTA.notify_available": {
+      "name": "Visa notis om uppdateringar",
+      "description": "Visa en notis när nya uppdateringar hittas"
+    },
+    "Cam.resolution": {
+      "name": "Bildupplösning",
+      "description": "Kameraupplösning (bredd × höjd)"
+    },
+    "Cam.timeslot": {
+      "name": "Intervall för bildtagning (s)",
+      "description": "Tid mellan bildtagningar i sekunder"
+    },
+    "Cam.white_balance_mode": {
+      "name": "Vitbalansläge",
+      "description": "Förinställt vitbalansläge"
+    },
+    "Cam.awb_enable": {
+      "name": "Automatisk vitbalans",
+      "description": "Aktivera automatisk vitbalans"
+    },
+    "Cam.white_balance_red_gain": {
+      "name": "Manuell röd gain",
+      "description": "Manuell röd gain när automatisk vitbalans är av"
+    },
+    "Cam.white_balance_blue_gain": {
+      "name": "Manuell blå gain",
+      "description": "Manuell blå gain när automatisk vitbalans är av"
+    },
+    "Cam.publishers.file.publish": {
+      "name": "Spara till fil",
+      "description": "Aktivera filpublicering till nätverksresurs"
+    },
+    "Cam.publishers.file.location": {
+      "name": "Bildsökväg",
+      "description": "Lokal sökväg för bildlagring"
+    },
+    "Cam.publishers.youtube.publish": {
+      "name": "YouTube Live-streaming",
+      "description": "Aktivera YouTube Live parallellt med lokal MJPEG-stream"
+    },
+    "Cam.publishers.youtube.rtmps_url": {
+      "name": "YouTube RTMPS-URL",
+      "description": "YouTube RTMPS ingest-URL från YouTube Studio (utan stream key)"
+    },
+    "Cam.publishers.youtube.stream_key": {
+      "name": "YouTube stream key",
+      "description": "Hemlig stream key för YouTube Live"
+    },
+    "Cam.publishers.youtube.video_bitrate_mbps": {
+      "name": "YouTube videobitrate (Mbps)",
+      "description": "Målvideobitrate för YouTube-ström"
+    },
+    "Cam.publishers.recorder.publish": {
+      "name": "Lokal segmentinspelning",
+      "description": "Aktivera segmenterad inspelning från lokal MJPEG-stream"
+    },
+    "Cam.publishers.recorder.location": {
+      "name": "Inspelningsmapp",
+      "description": "Mapp där inspelningssegment sparas"
+    },
+    "Cam.publishers.recorder.segment_seconds": {
+      "name": "Segmentlängd (s)",
+      "description": "Längd för varje inspelningssegment i sekunder"
+    },
+    "Cam.publishers.recorder.max_segments": {
+      "name": "Max antal segment",
+      "description": "Högsta antal segment att behålla innan äldsta tas bort"
+    },
+    "Stream.FrameRate": {
+      "name": "Bildfrekvens (FPS)",
+      "description": "Önskad bildfrekvens för stream"
+    },
+    "Stream.Quality": {
+      "name": "JPEG-kvalitet",
+      "description": "JPEG-kvalitet för streamade bilder"
+    },
+    "Stream.Port": {
+      "name": "Stream-port",
+      "description": "TCP-port för MJPEG-streamserver"
+    },
+    "Lighting.intensity": {
+      "name": "Ljusstyrka (%)",
+      "description": "Ljusstyrka i procent"
+    },
+    "Lighting.pwm_frequency": {
+      "name": "PWM-frekvens (Hz)",
+      "description": "PWM-frekvens för belysningsstyrning"
+    },
+    "LogToFile": {
+      "name": "Logga till fil",
+      "description": "Aktivera loggning till fil"
+    },
+    "LogLevel": {
+      "name": "Loggnivå",
+      "description": "Detaljnivå för loggmeddelanden"
+    },
+    "MetricsLogEnable": {
+      "name": "Aktivera metrics-logg",
+      "description": "Aktivera dedikerad strukturerad metrics-logg"
+    },
+    "MetricsLogIntervalSeconds": {
+      "name": "Metrics-intervall (s)",
+      "description": "Hur ofta strukturerad runtime-metrics skrivs"
+    }
+  }
+}

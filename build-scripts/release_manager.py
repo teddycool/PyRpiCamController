@@ -28,7 +28,7 @@ from pathlib import Path
 # Configuration
 PROJECT_ROOT = Path(__file__).parent.parent
 VERSION_FILE = PROJECT_ROOT / "VERSION"
-RELEASE_NOTES_FILE = PROJECT_ROOT / "RELEASE_NOTES.md"
+RELEASE_NOTES_FILE = PROJECT_ROOT / "docs" / "RELEASE_NOTES.md"
 RELEASE_DIR = PROJECT_ROOT / "releases"
 DIST_DIR = PROJECT_ROOT / "dist"
 
@@ -110,11 +110,11 @@ class ReleaseManager:
         entries = self.get_git_status_entries()
         if not entries:
             return False
-        allowed = {"VERSION", "RELEASE_NOTES.md"}
+        allowed = {"VERSION", "docs/RELEASE_NOTES.md"}
         return all(path in allowed for _, path in entries)
 
     def update_master_release_notes(self, version):
-        """Prepend a new release entry to RELEASE_NOTES.md (latest-first)."""
+        """Prepend a new release entry to docs/RELEASE_NOTES.md (latest-first)."""
         today = datetime.now().strftime('%Y-%m-%d')
         preamble = (
             "This file is the canonical project changelog.\n\n"
@@ -273,7 +273,7 @@ Released: {datetime.now().strftime('%Y-%m-%d')}
                 "tools/",
                 "WebGui/",
                 "Updates/",
-                "_doc/",
+                "docs/assets/",
                 "VERSION",
                 "requirements-pi.txt",
                 "requirements.txt",

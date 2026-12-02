@@ -43,7 +43,7 @@ If you want to support the project, consider donating via [PayPal](https://www.p
 
 ## Setup and Operation Flow
 
-[![PyRpiCamController setup and operation flow](_doc/Setup-and-operation-flow-v2.png)](_doc/Setup-and-operation-flow-v2.png)
+[![PyRpiCamController setup and operation flow](docs/assets/Setup-and-operation-flow-v2.png)](docs/assets/Setup-and-operation-flow-v2.png)
 
 ## Features
 
@@ -60,6 +60,7 @@ If you want to support the project, consider donating via [PayPal](https://www.p
 ### Advanced Features
 
 - Web configuration with auto-save and apply/restart workflow
+- Web UI localization with language selector (English/Swedish)
 - Internal REST API for UI integration
 - Multi-destination logging (console/file/HTTP)
 - Hardware control for light and status LEDs
@@ -105,7 +106,7 @@ The production stream path currently uses FFmpeg + RTMPS with `libx264` and `ult
 
 ## Release Delivery Overview
 
-[![PyRpiCam release delivery overview](_doc/code-to-production-release-flow.png)](_doc/code-to-production-release-flow.png)
+[![PyRpiCam release delivery overview](docs/assets/code-to-production-release-flow.png)](docs/assets/code-to-production-release-flow.png)
 
 This diagram shows the agreed target release delivery workflow spanning three repositories and the device fleet. Key points:
 
@@ -120,7 +121,7 @@ This diagram shows the agreed target release delivery workflow spanning three re
 
 - Operational note: `PyRpiCamReleaseLab` migration and automation are still being implemented. Transitional release and provisioning scripts therefore remain in `PyRpiCamController` until that migration completes; the diagram is the target model and not every workflow step is yet operational.
 
-See `REPOSITORY_BOUNDARIES.md` for detailed ownership and transitional classification.
+See `docs/REPOSITORY_BOUNDARIES.md` for detailed ownership and transitional classification.
 
 ## Quick Start
 
@@ -191,7 +192,7 @@ Use this path when:
    sudo systemctl status camcontroller.service
    ```
 
-Need full setup details? See [INSTALLATION.md](INSTALLATION.md).
+Need full setup details? See [INSTALLATION.md](docs/INSTALLATION.md).
 
 ## Secure OTA Onboarding (Real Cameras)
 
@@ -221,7 +222,7 @@ Recommended channel model:
 - Most devices: backend channel `stable`, update group `production`
 - 1–2 test devices only: backend channel `testing`/`beta`, update group `development`
 
-See [OTA_DAEMON_GUIDE.md](OTA_DAEMON_GUIDE.md) for the full release-channel and test-device workflow.
+See [OTA_DAEMON_GUIDE.md](docs/OTA_DAEMON_GUIDE.md) for the full release-channel and test-device workflow.
 
 ## Release Readiness Checklist
 
@@ -244,16 +245,17 @@ journalctl -u camcontroller.service -n 100 --no-pager
 
 ## Release Notes
 
-- Current release notes: [RELEASE_NOTES.md](RELEASE_NOTES.md)
+- Current release notes: [RELEASE_NOTES.md](docs/RELEASE_NOTES.md)
 
 ## Documentation
 
-- [INSTALLATION.md](INSTALLATION.md) — Installation and setup
-- [USER_GUIDE.md](USER_GUIDE.md) — End-user guide (English)
-- [USER_GUIDE_SWE.md](USER_GUIDE_SWE.md) — End-user guide (Swedish)
+- [INSTALLATION.md](docs/INSTALLATION.md) — Installation and setup
+- [USER_GUIDE.md](docs/USER_GUIDE.md) — End-user guide (English)
+- [USER_GUIDE_SWE.md](docs/USER_GUIDE_SWE.md) — End-user guide (Swedish)
 - [ARCHITECTURE.md](ARCHITECTURE.md) — Technical architecture
 - [Settings/UNIFIED_SETTINGS_GUIDE.md](Settings/UNIFIED_SETTINGS_GUIDE.md) — Settings system
-- [SMB_FILE_SHARING.md](SMB_FILE_SHARING.md) — SMB setup and troubleshooting
+- [SMB_FILE_SHARING.md](docs/SMB_FILE_SHARING.md) — SMB setup and troubleshooting
+- [docs/I18N_TRANSLATION_TOOL.md](docs/I18N_TRANSLATION_TOOL.md) — Generate and maintain language packs
 
 ## API
 
@@ -269,6 +271,10 @@ Main backend endpoints used by the bundled Web UI:
 - `POST /api/updates/apply`
 - `GET /api/updates/changelog`
 - `POST /api/updates/backup`
+
+Localization note:
+
+- API responses include key-based fields (`message_key`, `error_key`) in addition to text fields (`message`, `error`) to support localized clients while preserving backward compatibility.
 
 ## Hardware Support
 
@@ -303,10 +309,10 @@ Contributions are welcome.
 
 ## Hardware Gallery
 
-![Rpi3 with PiCam3](_doc/rpi3_picam3.jpg)
-![Rpi3 with HQ camera](_doc/rpi3-hq-cam.jpg)
-![Beehive cam](_doc/bikupekamera_ln.png)
-![Beehive camera systems](_doc/bee-hive-cams.jpg)
+![Rpi3 with PiCam3](docs/assets/rpi3_picam3.jpg)
+![Rpi3 with HQ camera](docs/assets/rpi3-hq-cam.jpg)
+![Beehive cam](docs/assets/bikupekamera_ln.png)
+![Beehive camera systems](docs/assets/bee-hive-cams.jpg)
 
 ## License
 
@@ -316,5 +322,5 @@ Licensed under GNU GPLv3. See [LICENSE](LICENSE).
 
 - Issues: [GitHub Issues](https://github.com/teddycool/PyRpiCamController/issues)
 - Discussions: [GitHub Discussions](https://github.com/teddycool/PyRpiCamController/discussions)
-- Installation help: [INSTALLATION.md](INSTALLATION.md)
+- Installation help: [INSTALLATION.md](docs/INSTALLATION.md)
 - Architecture details: [ARCHITECTURE.md](ARCHITECTURE.md)

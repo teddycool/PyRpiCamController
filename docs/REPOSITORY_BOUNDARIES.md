@@ -65,7 +65,7 @@
 
 ## Target release delivery workflow
 
-[![Repository ownership and release delivery workflow](_doc/code-to-production-release-flow.png)](_doc/code-to-production-release-flow.png)
+[![Repository ownership and release delivery workflow](assets/code-to-production-release-flow.png)](assets/code-to-production-release-flow.png)
 
 This diagram is the target model for release delivery across repositories. Its semantics:
 

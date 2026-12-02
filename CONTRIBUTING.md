@@ -57,7 +57,7 @@ See INSTALLER_UPDATES.md for detailed checklist.
 
 1. **Follow the patterns** documented in DESIGN_PATTERNS.md
 2. **Keep it simple** — avoid over-engineering
-3. **Update relevant docs** (INSTALLATION.md, USER_GUIDE.md, TROUBLESHOOTING.md, etc.)
+3. **Update relevant docs** (docs/INSTALLATION.md, docs/USER_GUIDE.md, docs/TROUBLESHOOTING.md, etc.)
 4. **If modifying a `.md` file with a `_swe` sibling, translate to Swedish**
 5. **Update installer** (`tools/install-all-optimized.py`) if needed
 6. **Test thoroughly** — run the test suite before committing
@@ -107,16 +107,16 @@ Updated vision architecture docs and installer to include motion-events
 shared directory. Added smoke test for motion detection.
 
 Fixes #123
-Related-to: ARCHITECTURE.md, INSTALLATION.md
+Related-to: ARCHITECTURE.md, docs/INSTALLATION.md
 ```
 
 ### Documentation Requirements
 
-- If your change affects user behavior → update USER_GUIDE.md (+ USER_GUIDE_SWE.md)
-- If installation changes → update INSTALLATION.md
-- If new error scenarios → update TROUBLESHOOTING.md
+- If your change affects user behavior → update docs/USER_GUIDE.md (+ docs/USER_GUIDE_SWE.md)
+- If installation changes → update docs/INSTALLATION.md
+- If new error scenarios → update docs/TROUBLESHOOTING.md
 - If architecture changes → update ARCHITECTURE.md
-- If SMB/sharing changes → update SMB_FILE_SHARING.md
+- If SMB/sharing changes → update docs/SMB_FILE_SHARING.md
 - New service/API → update ARCHITECTURE.md or README.md
 
 ### Do's and Don'ts
@@ -191,9 +191,9 @@ python3 tools/provision_fresh_pi.py <pi_ip> <version> "<device_name>" "<location
 python3 tools/provision_fresh_pi.py 192.168.1.50 1.1.2 "Camera-Front" "Entryway" --non-interactive
 ```
 
-See INSTALLATION.md for full provisioning details.
+See docs/INSTALLATION.md for full provisioning details.
 
-For backend-free testing or local debug environments, use the manual installation path in INSTALLATION.md instead of release provisioning.
+For backend-free testing or local debug environments, use the manual installation path in docs/INSTALLATION.md instead of release provisioning.
 
 ### Release Contents
 
@@ -235,9 +235,9 @@ Always test on actual hardware before tagging a release.
 
 ## Getting Help
 
-- **Architecture questions?** See ARCHITECTURE.md or `_doc/design.md`
+- **Architecture questions?** See ARCHITECTURE.md or `docs/assets/design.md`
 - **Pattern examples?** See DESIGN_PATTERNS.md or look at existing classes in `CamController/CamStates/`
-- **Installation questions?** See INSTALLER_UPDATES.md or INSTALLATION.md
+- **Installation questions?** See INSTALLER_UPDATES.md or docs/INSTALLATION.md
 - **Documentation questions?** See DOCUMENTATION_SYNC.md or SWEDISH_TRANSLATIONS.md
 - **File permission issues?** See FILE_PERMISSIONS.md
 - **Release process?** See GIT_WORKFLOW.md

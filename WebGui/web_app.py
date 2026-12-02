@@ -4,7 +4,7 @@
 
 __author__ = 'teddycool'
 
-from flask import Flask, render_template, request, redirect, jsonify, flash
+from flask import Flask, render_template, request, redirect, jsonify, flash, make_response
 import sys
 import os
 import json as json_module  # Use different name to avoid conflicts
@@ -30,6 +30,10 @@ OTA_SHARED_DIR = Path('/home/pi/ota')
 OTA_COMMAND_DIR = OTA_SHARED_DIR / 'commands'
 OTA_WEB_BACKUP_DIR = OTA_SHARED_DIR / 'web_backups'
 OTA_CHANGELOG_FILE = OTA_SHARED_DIR / 'ota_changelog.txt'
+WEBGUI_DIR = Path(__file__).resolve().parent
+I18N_DIR = WEBGUI_DIR / 'i18n'
+I18N_DEFAULT_LANG = 'en'
+I18N_SUPPORTED_LANGS = {'en', 'sv'}
 WEB_LOG_DIR = Path('/home/pi/shared/logs')
 WEB_LOG_FILE = WEB_LOG_DIR / 'camcontroller_web.log'
 DEFAULT_METRICS_LOG_FILE = WEB_LOG_DIR / 'cam-metrics.log'
@@ -52,6 +56,107 @@ app.secret_key = 'your-secret-key-here'  # Change this to a random secret key
 
 SERVICE_ACTION_METRICS_LOCK = threading.Lock()
 SERVICE_ACTION_METRICS = {}
+_I18N_CACHE: dict[str, dict[str, Any]] = {}
+_SETTINGS_I18N_CACHE: dict[str, dict[str, Any]] = {}
+
+
+def _load_i18n_map(language: str) -> dict[str, Any]:
+    lang = language if language in I18N_SUPPORTED_LANGS else I18N_DEFAULT_LANG
+    if lang in _I18N_CACHE:
+        return _I18N_CACHE[lang]
+
+    file_path = I18N_DIR / f'{lang}.json'
+    fallback_path = I18N_DIR / f'{I18N_DEFAULT_LANG}.json'
+
+    loaded_data: dict[str, Any] = {}
+    try:
+        with file_path.open('r', encoding='utf-8') as handle:
+            parsed = json_module.load(handle)
+            if isinstance(parsed, dict):
+                loaded_data = parsed
+    except Exception:
+        loaded_data = {}
+
+    if not loaded_data and fallback_path.exists():
+        try:
+            with fallback_path.open('r', encoding='utf-8') as handle:
+                parsed = json_module.load(handle)
+                if isinstance(parsed, dict):
+                    loaded_data = parsed
+        except Exception:
+            loaded_data = {}
+
+    _I18N_CACHE[lang] = loaded_data
+    return loaded_data
+
+
+def _resolve_language() -> str:
+    query_lang = str(request.args.get('lang', '')).strip().lower()
+    if query_lang in I18N_SUPPORTED_LANGS:
+        return query_lang
+
+    cookie_lang = str(request.cookies.get('webgui_lang', '')).strip().lower()
+    if cookie_lang in I18N_SUPPORTED_LANGS:
+        return cookie_lang
+
+    return I18N_DEFAULT_LANG
+
+
+def _load_settings_i18n_map(language: str) -> dict[str, Any]:
+    lang = language if language in I18N_SUPPORTED_LANGS else I18N_DEFAULT_LANG
+    if lang in _SETTINGS_I18N_CACHE:
+        return _SETTINGS_I18N_CACHE[lang]
+
+    file_path = I18N_DIR / f'settings.{lang}.json'
+    fallback_path = I18N_DIR / f'settings.{I18N_DEFAULT_LANG}.json'
+
+    loaded_data: dict[str, Any] = {}
+    try:
+        with file_path.open('r', encoding='utf-8') as handle:
+            parsed = json_module.load(handle)
+            if isinstance(parsed, dict):
+                loaded_data = parsed
+    except Exception:
+        loaded_data = {}
+
+    if not loaded_data and fallback_path.exists():
+        try:
+            with fallback_path.open('r', encoding='utf-8') as handle:
+                parsed = json_module.load(handle)
+                if isinstance(parsed, dict):
+                    loaded_data = parsed
+        except Exception:
+            loaded_data = {}
+
+    _SETTINGS_I18N_CACHE[lang] = loaded_data
+    return loaded_data
+
+
+def _localize_ui_schema(ui_schema: dict[str, dict[str, Any]], language: str) -> dict[str, dict[str, Any]]:
+    localized = {}
+    settings_i18n = _load_settings_i18n_map(language)
+    field_overrides = settings_i18n.get('fields', {}) if isinstance(settings_i18n, dict) else {}
+    section_overrides = settings_i18n.get('sections', {}) if isinstance(settings_i18n, dict) else {}
+
+    for field_path, schema_info in ui_schema.items():
+        info = dict(schema_info)
+
+        override = field_overrides.get(field_path, {}) if isinstance(field_overrides, dict) else {}
+        if isinstance(override, dict):
+            for key in ('name', 'description', 'section'):
+                value = override.get(key)
+                if isinstance(value, str) and value.strip():
+                    info[key] = value
+
+        section_name = info.get('section')
+        if isinstance(section_name, str) and isinstance(section_overrides, dict):
+            mapped_section = section_overrides.get(section_name)
+            if isinstance(mapped_section, str) and mapped_section.strip():
+                info['section'] = mapped_section
+
+        localized[field_path] = info
+
+    return localized
 
 
 def _record_service_action_metric(action_name: str, outcome: str, duration_ms: float):
@@ -1104,11 +1209,13 @@ def index():
     level = request.args.get('level', 'status')  # Default to status overview
     if level not in {'status', 'basic', 'advanced', 'metrics', 'docs'}:
         level = 'status'
+    language = _resolve_language()
     hostname = socket.gethostname()
     settings_manager.load_user_settings()
     
     # Display form
     ui_schema = settings_manager.get_web_editable_schema()
+    ui_schema = _localize_ui_schema(ui_schema, language)
     
     # Filter by level and group by section
     grouped_by_section = {}
@@ -1134,13 +1241,22 @@ def index():
 
     filtered_schema = _order_grouped_sections(grouped_by_section)
     
-    return render_template(
+    response = make_response(render_template(
         "settings_form.html",
         grouped_schema=filtered_schema,
         current_values=current_values,
         current_level=level,
         hostname=hostname,
-    )
+        current_lang=language,
+        supported_langs=sorted(I18N_SUPPORTED_LANGS),
+        i18n=_load_i18n_map(language),
+    ))
+
+    requested_lang = str(request.args.get('lang', '')).strip().lower()
+    if requested_lang in I18N_SUPPORTED_LANGS:
+        response.set_cookie('webgui_lang', requested_lang, max_age=31536000, samesite='Lax')
+
+    return response
 
 def convert_form_value(raw_value, schema_info):
     """Convert form string value to appropriate Python type."""
@@ -1603,6 +1719,7 @@ def apply_and_restart():
                     return jsonify({
                         'success': True,
                         'message': 'Restart already requested and pending',
+                        'message_key': 'api.service.restart_pending',
                         'action': 'restart',
                         'coalesced': True,
                         'changes_applied': {}
@@ -1611,6 +1728,7 @@ def apply_and_restart():
                 return jsonify({
                     'success': True,
                     'message': 'No pending changes to apply',
+                    'message_key': 'api.service.no_pending_changes',
                     'action': 'none'
                 })
 
@@ -1625,6 +1743,7 @@ def apply_and_restart():
                 return jsonify({
                     'success': True,
                     'message': 'Restart already requested and pending',
+                    'message_key': 'api.service.restart_pending',
                     'action': 'restart',
                     'coalesced': True,
                     'changes_applied': changes['changes']
@@ -1641,12 +1760,19 @@ def apply_and_restart():
             return jsonify({
                 'success': True,
                 'message': restart_message,
+                'message_key': 'api.service.applied_and_restart_requested',
+                'message_params': {
+                    'count': changes['count'],
+                },
                 'action': 'restart',
                 'changes_applied': changes['changes']
             })
     except TimeoutError:
         outcome = 'busy'
-        return jsonify({'error': 'Another service action is already in progress'}), 409
+        return jsonify({
+            'error': 'Another service action is already in progress',
+            'error_key': 'api.service.busy',
+        }), 409
     except Exception as e:
         outcome = 'error'
         return jsonify({'error': str(e)}), 500
@@ -1671,11 +1797,15 @@ def reboot_device():
             return jsonify({
                 'success': True,
                 'message': 'Reboot requested. The camera device will restart shortly.',
+                'message_key': 'api.service.reboot_requested',
                 'action': 'reboot'
             })
     except TimeoutError:
         outcome = 'busy'
-        return jsonify({'error': 'Another service action is already in progress'}), 409
+        return jsonify({
+            'error': 'Another service action is already in progress',
+            'error_key': 'api.service.busy',
+        }), 409
     except Exception as e:
         outcome = 'error'
         return jsonify({'error': str(e)}), 500
@@ -1700,11 +1830,15 @@ def shutdown_device():
             return jsonify({
                 'success': True,
                 'message': 'Shutdown requested. After the camera powers off, unplug it and plug it back in to start it again.',
+                'message_key': 'api.service.shutdown_requested',
                 'action': 'shutdown'
             })
     except TimeoutError:
         outcome = 'busy'
-        return jsonify({'error': 'Another service action is already in progress'}), 409
+        return jsonify({
+            'error': 'Another service action is already in progress',
+            'error_key': 'api.service.busy',
+        }), 409
     except Exception as e:
         outcome = 'error'
         return jsonify({'error': str(e)}), 500
@@ -1742,7 +1876,10 @@ def camera_service_toggle():
         action = str(payload.get('action', '')).strip().lower()
 
         if action not in {'pause', 'play'}:
-            return jsonify({'error': 'Invalid action. Use pause or play.'}), 400
+            return jsonify({
+                'error': 'Invalid action. Use pause or play.',
+                'error_key': 'api.service.invalid_action',
+            }), 400
 
         systemctl_action = 'stop' if action == 'pause' else 'start'
         desired_active = action == 'play'
@@ -1759,7 +1896,10 @@ def camera_service_toggle():
                     action,
                     error_message,
                 )
-                return jsonify({'error': error_message}), 500
+                return jsonify({
+                    'error': error_message,
+                    'error_key': 'api.service.systemctl_failed',
+                }), 500
 
             # Let systemd settle briefly, then verify actual state.
             time.sleep(1.0)
@@ -1771,12 +1911,22 @@ def camera_service_toggle():
                     f'Current active={actual_active}. Another watchdog/service may be forcing it back.'
                 )
                 WEB_LOGGER.warning(mismatch_message)
-                return jsonify({'error': mismatch_message, 'active': actual_active}), 409
+                return jsonify({
+                    'error': mismatch_message,
+                    'error_key': 'api.service.state_mismatch',
+                    'error_params': {
+                        'action': action,
+                        'active': actual_active,
+                    },
+                    'active': actual_active,
+                }), 409
 
             if action == 'pause':
                 message = 'Camera service stopped.'
+                message_key = 'api.service.stopped'
             else:
                 message = 'Camera service started.'
+                message_key = 'api.service.started'
 
         outcome = 'success'
         return jsonify({
@@ -1786,10 +1936,14 @@ def camera_service_toggle():
             'target_active': desired_active,
             'active': actual_active,
             'message': message,
+            'message_key': message_key,
         })
     except TimeoutError:
         outcome = 'busy'
-        return jsonify({'error': 'Another service action is already in progress'}), 409
+        return jsonify({
+            'error': 'Another service action is already in progress',
+            'error_key': 'api.service.busy',
+        }), 409
     except Exception as e:
         outcome = 'error'
         return jsonify({'error': str(e)}), 500
@@ -1823,9 +1977,13 @@ def reset_service_action_metrics():
             return jsonify({
                 'success': True,
                 'message': 'Service action metrics reset',
+                'message_key': 'api.service.metrics_reset',
             })
     except TimeoutError:
-        return jsonify({'error': 'Another service action is already in progress'}), 409
+        return jsonify({
+            'error': 'Another service action is already in progress',
+            'error_key': 'api.service.busy',
+        }), 409
     except Exception as e:
         return jsonify({'error': str(e)}), 500
 
@@ -1849,11 +2007,17 @@ def calibrate_white_balance():
                 stop_ok, stop_err = _run_systemctl_for_camera('stop', timeout_seconds=30)
                 if not stop_ok:
                     stop_message = stop_err or 'Failed to stop camera service before calibration.'
-                    return jsonify({'error': stop_message}), 500
+                    payload = {'error': stop_message}
+                    if not stop_err:
+                        payload['error_key'] = 'api.wb.stop_failed'
+                    return jsonify(payload), 500
 
                 time.sleep(1.0)
                 if _is_camera_service_active():
-                    return jsonify({'error': 'Camera service is still running and blocks calibration.'}), 409
+                    return jsonify({
+                        'error': 'Camera service is still running and blocks calibration.',
+                        'error_key': 'api.wb.still_running',
+                    }), 409
 
                 service_stopped_for_calibration = True
 
@@ -1895,6 +2059,10 @@ def calibrate_white_balance():
             return jsonify({
                 'success': True,
                 'message': f'White balance calibrated. {restart_text}',
+                'message_key': 'api.wb.calibrated',
+                'message_params': {
+                    'service_restarted': service_restarted,
+                },
                 'white_balance_red_gain': red_gain,
                 'white_balance_blue_gain': blue_gain,
                 'awb_enable': False,
@@ -1904,7 +2072,10 @@ def calibrate_white_balance():
             })
     except TimeoutError:
         outcome = 'busy'
-        return jsonify({'error': 'Another service action is already in progress'}), 409
+        return jsonify({
+            'error': 'Another service action is already in progress',
+            'error_key': 'api.service.busy',
+        }), 409
     except Exception as exc:
         outcome = 'error'
         recovery_started = False
@@ -1918,14 +2089,25 @@ def calibrate_white_balance():
         error_message = str(exc)
         if recovery_started:
             error_message = f'{error_message} Camera service was restarted as recovery.'
+            error_key = 'api.wb.recovery_restarted'
+            error_params = {}
         elif recovery_error:
             error_message = f'{error_message} Recovery start failed: {recovery_error}'
+            error_key = 'api.wb.recovery_failed'
+            error_params = {'recovery_error': recovery_error}
+        else:
+            error_key = None
+            error_params = {}
 
         WEB_LOGGER.exception('WB calibration failed')
-        return jsonify({
+        response_payload = {
             'error': error_message,
             'service_recovered': recovery_started,
-        }), 500
+        }
+        if error_key:
+            response_payload['error_key'] = error_key
+            response_payload['error_params'] = error_params
+        return jsonify(response_payload), 500
     finally:
         _record_service_action_metric(
             action_name,
@@ -2102,11 +2284,19 @@ def check_for_updates():
 
         if not enabled:
             _set_runtime_setting('OTA.update_status', 'idle')
-            return jsonify({'success': False, 'message': 'OTA updates are disabled', 'status': 'idle'})
+            return jsonify({
+                'success': False,
+                'message': 'OTA updates are disabled',
+                'message_key': 'api.updates.disabled',
+                'status': 'idle',
+            })
 
         if not server_url:
             _set_runtime_setting('OTA.update_status', 'error')
-            return jsonify({'error': 'OTA server URL not configured'}), 400
+            return jsonify({
+                'error': 'OTA server URL not configured',
+                'error_key': 'api.updates.server_url_missing',
+            }), 400
 
         # Get CPU serial for device identification
         cpu_id = 'unknown'
@@ -2146,6 +2336,10 @@ def check_for_updates():
             return jsonify({
                 'success': True,
                 'message': f'Update available: v{new_ver}',
+                'message_key': 'api.updates.available',
+                'message_params': {
+                    'version': new_ver,
+                },
                 'status': 'update_available',
                 'available_version': new_ver,
                 'current_version': current_version,
@@ -2157,6 +2351,7 @@ def check_for_updates():
             return jsonify({
                 'success': True,
                 'message': 'Already up to date',
+                'message_key': 'api.updates.up_to_date',
                 'status': 'up_to_date',
                 'current_version': current_version,
                 'last_check': now,
@@ -2164,7 +2359,10 @@ def check_for_updates():
 
     except Exception as e:
         _set_runtime_setting('OTA.update_status', 'error')
-        return jsonify({'error': f'Update check failed: {str(e)}'}), 500
+        return jsonify({
+            'error': f'Update check failed: {str(e)}',
+            'error_key': 'api.updates.check_failed',
+        }), 500
 
 
 @app.route("/api/updates/apply", methods=["POST"])
@@ -2185,7 +2383,14 @@ def apply_update():
         available_version = settings_manager.get('OTA.available_version', '')
         
         if not available_version or available_version == current_version:
-            return jsonify({'error': f'No update available to apply (current={current_version}, available={available_version})'}), 400
+            return jsonify({
+                'error': f'No update available to apply (current={current_version}, available={available_version})',
+                'error_key': 'api.updates.none_to_apply',
+                'error_params': {
+                    'current_version': current_version,
+                    'available_version': available_version,
+                },
+            }), 400
         
         # Update status to applying
         _set_runtime_setting('OTA.update_status', 'applying')
@@ -2200,6 +2405,11 @@ def apply_update():
         return jsonify({
             'success': True,
             'message': f'Update application initiated (v{current_version} → v{available_version})',
+            'message_key': 'api.updates.apply_initiated',
+            'message_params': {
+                'current_version': current_version,
+                'available_version': available_version,
+            },
             'backup_id': None,
             'status': 'applying'
         })
@@ -2208,7 +2418,10 @@ def apply_update():
         _set_runtime_setting('OTA.update_status', 'error')
         _set_runtime_setting('OTA.available_version', '')
         _set_runtime_setting('OTA.changelog', '')
-        return jsonify({'error': f'Failed to apply update: {str(e)}'}), 500
+        return jsonify({
+            'error': f'Failed to apply update: {str(e)}',
+            'error_key': 'api.updates.apply_failed',
+        }), 500
 
 
 @app.route("/api/updates/changelog")
@@ -2287,8 +2500,8 @@ def create_backup():
 
 # Allowed documentation files exposed through the Docs tab
 _DOCS_ALLOWLIST = {
-    'user_guide':      ('USER_GUIDE.md',      'User Guide'),
-    'release_notes':   ('RELEASE_NOTES.md',   'Release Notes'),
+    'user_guide':      ('docs/USER_GUIDE.md',      'User Guide'),
+    'release_notes':   ('docs/RELEASE_NOTES.md',   'Release Notes'),
 }
 
 _DOC_ASSET_EXTENSIONS = {'.png', '.jpg', '.jpeg', '.gif', '.svg', '.webp'}
@@ -2297,7 +2510,7 @@ _DOC_ASSET_EXTENSIONS = {'.png', '.jpg', '.jpeg', '.gif', '.svg', '.webp'}
 def get_doc(doc_id):
     """Serve a whitelisted Markdown documentation file as plain text.
 
-    Relative asset paths (e.g. _doc/foo.png) are rewritten to the
+    Relative asset paths (e.g. docs/assets/foo.png) are rewritten to the
     /api/doc-assets/ endpoint so images render correctly in the browser.
     """
     entry = _DOCS_ALLOWLIST.get(doc_id)
@@ -2309,8 +2522,8 @@ def get_doc(doc_id):
         return jsonify({'error': f'{filename} not found on device'}), 404
     import re as _re
     content = doc_path.read_text(encoding='utf-8')
-    # Rewrite relative _doc/ image references so they resolve via the asset route
-    content = _re.sub(r'(?<=[("\'])_doc/', '/api/doc-assets/', content)
+    # Rewrite relative docs/assets/ references so they resolve via the asset route
+    content = _re.sub(r'(?<=[("\'])docs/assets/', '/api/doc-assets/', content)
     response = app.response_class(response=content, mimetype='text/plain; charset=utf-8')
     response.headers['Cache-Control'] = 'no-store'
     return response
@@ -2318,8 +2531,8 @@ def get_doc(doc_id):
 
 @app.route("/api/doc-assets/<path:filename>")
 def get_doc_asset(filename):
-    """Serve image assets from the _doc/ directory (images only, no traversal)."""
-    asset_dir = Path(__file__).parent.parent / '_doc'
+    """Serve image assets from the docs/assets/ directory (images only, no traversal)."""
+    asset_dir = Path(__file__).parent.parent / 'docs' / 'assets'
     # Block path traversal
     try:
         target = (asset_dir / filename).resolve()

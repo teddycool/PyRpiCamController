@@ -308,7 +308,7 @@ Release date: 2026-08-08
 - Added **Docs tab** to the Web GUI with links to project markdown guides.
 - Added secure docs API endpoints in web service:
   - `/api/docs/<doc_id>` for whitelisted markdown documents.
-  - `/api/doc-assets/<path>` for safe image serving from `_doc/`.
+  - `/api/doc-assets/<path>` for safe image serving from `docs/assets/`.
 - Added markdown rendering in the Web GUI docs viewer.
 - Web service logging migrated to `journald` for Gunicorn access/error output.
 - OTA update flow now applies changed service units automatically after successful update.

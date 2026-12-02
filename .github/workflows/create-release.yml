@@ -50,7 +50,7 @@ jobs:
 
             ## Installation
 
-            See [INSTALLATION.md](https://github.com/teddycool/PyRpiCamController/blob/main/INSTALLATION.md) for setup instructions.
+            See [INSTALLATION.md](https://github.com/teddycool/PyRpiCamController/blob/main/docs/INSTALLATION.md) for setup instructions.
 
             ### Quick Start (Fresh Pi)
 

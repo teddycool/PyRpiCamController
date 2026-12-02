@@ -1,0 +1,134 @@
+{
+  "ui": {
+    "title": "Kamerainställningar",
+    "header": "Kamerakontroller – inställningar",
+    "camera_prefix": "Kamera",
+    "language": {
+      "label": "Språk",
+      "english": "Engelska",
+      "swedish": "Svenska"
+    },
+    "error_camera_state_unavailable": "Kunde inte läsa kameratjänstens status. Försök igen.",
+    "camera_service_action_requested": "Åtgärd för kameratjänsten begärd.",
+    "error_toggle_camera_service": "Kunde inte växla kameratjänsten.",
+    "error_toggle_camera_service_retry": "Kunde inte växla kameratjänsten. Försök igen.",
+    "error_device_action_failed": "Kunde inte slutföra enhetsåtgärden.",
+    "error_device_action_failed_retry": "Kunde inte slutföra enhetsåtgärden. Försök igen.",
+    "wb_completed": "Vitbalanskalibrering slutförd.",
+    "wb_failed": "Vitbalanskalibrering misslyckades.",
+    "wb_failed_retry": "Vitbalanskalibrering misslyckades. Försök igen.",
+    "tuple_placeholder": "Ange kommaseparerade värden",
+    "tuple_validation": "Ange värden separerade med kommatecken (t.ex. 640, 480)",
+    "range_label": "Intervall",
+    "minimum_label": "Minimum",
+    "maximum_label": "Maximum"
+  },
+  "tabs": {
+    "status": "Status",
+    "basic": "Grundinställningar",
+    "advanced": "Avancerade inställningar",
+    "metrics": "📈 Mätvärden",
+    "docs": "📖 Dokumentation"
+  },
+  "level": {
+    "status_title": "Status",
+    "basic_title": "Grundinställningar",
+    "advanced_title": "Avancerade inställningar",
+    "metrics_title": "Mätvärden",
+    "docs_title": "Dokumentation",
+    "status_desc": "Liveöversikt för stream och OTA-uppdateringar.",
+    "basic_desc": "Viktiga kamerainställningar för normal drift.",
+    "advanced_desc": "Avancerade konfigurationsval för erfarna användare.",
+    "metrics_desc": "Senaste strukturerade telemetri från kameran.",
+    "docs_desc": "Bläddra i guider och referensdokumentation.",
+    "go_basic": "Gå till Grundinställningar",
+    "need_more": "Behöver du fler alternativ?",
+    "back_basic": "Tillbaka till Grundinställningar",
+    "back_status": "Tillbaka till Status"
+  },
+  "device": {
+    "stop_service": "⏹ Stoppa kameratjänst",
+    "start_service": "▶️ Starta kameratjänst",
+    "stop_desc": "Stoppar endast kameratjänsten (camcontroller.service). Webb-GUI, SMB och OTA fortsätter köras.",
+    "start_desc": "Startar endast kameratjänsten (camcontroller.service) igen. Webb-GUI, SMB och OTA påverkas inte.",
+    "restart_button": "🔁 Starta om kamera",
+    "restart_desc": "Gör en full omstart av kameran och återgår till normal drift efter uppstart.",
+    "shutdown_button": "⏻ Stäng av kamera",
+    "shutdown_desc": "Stänger av kameran helt. När den är avstängd, dra ur och anslut strömmen igen för att starta.",
+    "status_ready": "Redo att stoppa/starta kameratjänsten, starta om eller stänga av kameran."
+  },
+  "section": {
+    "local_stream": "📹 Lokal stream",
+    "updates": "📦 Uppdateringar (OTA)",
+    "metrics_history": "📈 Historik för mätvärden",
+    "documentation": "📖 Dokumentation",
+    "apply_changes": "⚙️ Verkställ ändringar"
+  },
+  "apply": {
+    "all_active": "Alla inställningar är aktiva - ingen omstart behövs",
+    "changed_restart": "⚠️ Inställningar ändrade - omstart krävs för att verkställa:",
+    "button": "🔄 Verkställ ändringar och starta om tjänst",
+    "restart_label": "ℹ️ Omstart av tjänst:",
+    "restart_desc": "Verkställer alla inställningsändringar.",
+    "restart_interrupt": "Kamerafunktioner avbryts kort under omstarten."
+  },
+  "modal": {
+    "confirm_action": "Bekräfta åtgärd",
+    "cancel": "Avbryt",
+    "ok": "OK",
+    "ok_continue_cancel": "Tryck OK för att fortsätta eller Avbryt för att stoppa."
+  },
+  "js": {
+    "reboot_title": "Starta om kameraenhet",
+    "reboot_confirm_button": "OK, starta om",
+    "reboot_status": "Omstart begärd. Kameraenheten startar snart om.",
+    "reboot_warning": "Detta tvingar kameraenheten att starta om. Webbgränssnitt och stream kopplas från en kort stund under omstarten. Klicka OK endast om du vill fortsätta.",
+    "shutdown_title": "Stäng av kameraenhet",
+    "shutdown_confirm_button": "OK, stäng av",
+    "shutdown_status": "Avstängning begärd. När kameran stängt av, dra ur och anslut strömmen igen för att starta den.",
+    "shutdown_warning": "Detta stänger av kameraenheten helt. Den startar inte av sig själv. När den är helt avstängd, dra ur och anslut strömmen igen för att starta. Klicka OK endast om du vill fortsätta.",
+    "loading": "⏳ Laddar...",
+    "refresh": "🔄 Uppdatera",
+    "pending_changed": "{count} inställning(ar) ändrade - omstart krävs för att verkställa",
+    "applying_changes": "Verkställer ändringar...",
+    "applying_restart": "Verkställer ändringar och startar om tjänsten...",
+    "apply_success": "Ändringar verkställda - omstart av tjänst begärd...",
+    "apply_failed": "Kunde inte verkställa ändringar - försök igen",
+    "apply_error": "Fel vid verkställning av ändringar - försök igen",
+    "mode_save_failed": "Kunde inte spara läge före omstart. Försök igen.",
+    "mode_save_failed_connection": "Kunde inte spara läge före omstart. Kontrollera anslutningen och försök igen."
+  },
+  "api": {
+    "service": {
+      "restart_pending": "Omstart är redan begärd och väntar",
+      "no_pending_changes": "Inga väntande ändringar att verkställa",
+      "applied_and_restart_requested": "Verkställde {count} ändringar och begärde full omstart av tjänsten",
+      "busy": "En annan tjänståtgärd pågår redan",
+      "reboot_requested": "Omstart begärd. Kameraenheten startar snart om.",
+      "shutdown_requested": "Avstängning begärd. När kameran stängt av, dra ur och anslut strömmen igen för att starta den.",
+      "invalid_action": "Ogiltig åtgärd. Använd pause eller play.",
+      "systemctl_failed": "Tjänstkommandot misslyckades. Kontrollera att sudo-behörigheter tillåter åtgärden.",
+      "state_mismatch": "Kameratjänsten nådde inte önskat läge ({action}). Nuvarande aktiv={active}.",
+      "stopped": "Kameratjänsten stoppades.",
+      "started": "Kameratjänsten startades.",
+      "metrics_reset": "Mätvärden för tjänståtgärder återställdes"
+    },
+    "wb": {
+      "stop_failed": "Kunde inte stoppa kameratjänsten före kalibrering.",
+      "still_running": "Kameratjänsten kör fortfarande och blockerar kalibreringen.",
+      "calibrated": "Vitbalanskalibrering slutförd.",
+      "recovery_restarted": "Vitbalanskalibrering misslyckades. Kameratjänsten startades om som återställning.",
+      "recovery_failed": "Vitbalanskalibrering misslyckades. Återställningsstart misslyckades: {recovery_error}"
+    },
+    "updates": {
+      "disabled": "OTA-uppdateringar är inaktiverade",
+      "server_url_missing": "OTA-serverns URL är inte konfigurerad",
+      "available": "Uppdatering tillgänglig: v{version}",
+      "up_to_date": "Redan uppdaterad",
+      "check_failed": "Uppdateringskontroll misslyckades",
+      "none_to_apply": "Ingen uppdatering tillgänglig att installera (nuvarande={current_version}, tillgänglig={available_version})",
+      "apply_initiated": "Uppdateringsinstallation initierad (v{current_version} → v{available_version})",
+      "apply_failed": "Kunde inte installera uppdatering"
+    }
+  }
+}

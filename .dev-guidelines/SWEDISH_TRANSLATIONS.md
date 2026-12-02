@@ -5,15 +5,15 @@
 ## Document Pairs
 
 Current Swedish pairs:
-- `USER_GUIDE.md` ↔ `USER_GUIDE_SWE.md` (end-user instructions)
+- `docs/USER_GUIDE.md` ↔ `docs/USER_GUIDE_SWE.md` (end-user instructions)
 
 Potential future pairs:
-- `INSTALLATION.md` ↔ `INSTALLATION_SWE.md`
-- `TROUBLESHOOTING.md` ↔ `TROUBLESHOOTING_SWE.md`
+- `docs/INSTALLATION.md` ↔ `INSTALLATION_SWE.md`
+- `docs/TROUBLESHOOTING.md` ↔ `TROUBLESHOOTING_SWE.md`
 
 ## When to Translate
 
-**After modifying any base document** (e.g., `USER_GUIDE.md`):
+**After modifying any base document** (e.g., `docs/USER_GUIDE.md`):
 1. Check if a `_swe` sibling exists
 2. If yes, apply the same changes to the Swedish version
 3. Use consistent Swedish terminology (see **Terminology** below)
@@ -26,7 +26,7 @@ Potential future pairs:
 ### 1. Identify Changes
 Use `git diff` to see what changed in the base doc:
 ```bash
-git diff USER_GUIDE.md
+git diff docs/USER_GUIDE.md
 ```
 
 ### 2. Apply Same Changes to Swedish Version
@@ -42,7 +42,7 @@ git diff USER_GUIDE.md
 
 ### 4. Commit Together
 ```bash
-git add USER_GUIDE.md USER_GUIDE_SWE.md
+git add docs/USER_GUIDE.md docs/USER_GUIDE_SWE.md
 git commit -m "Update user guide: add WiFi troubleshooting section (EN + SWE)"
 ```
 
@@ -89,7 +89,7 @@ For future translations (if creating new `_swe` pairs):
 ## PDF Generation
 
 When regenerating PDFs:
-- Both `USER_GUIDE.md` and `USER_GUIDE_SWE.md` should generate up-to-date PDFs
+- Both `docs/USER_GUIDE.md` and `docs/USER_GUIDE_SWE.md` should generate up-to-date PDFs
 - Use the WeasyPrint tool with consistent CSS styling
 - Verify images are embedded correctly in both versions
 
@@ -102,7 +102,7 @@ import markdown
 from weasyprint import HTML
 
 project = Path('/home/psk/Dropbox/dev/PyRpiCamController')
-md_text = (project / 'USER_GUIDE.md').read_text(encoding='utf-8')
+md_text = (project / 'docs/USER_GUIDE.md').read_text(encoding='utf-8')
 html_body = markdown.markdown(md_text, extensions=['extra', 'sane_lists', 'tables', 'toc'])
 # [HTML template and style...]
 HTML(string=html_doc, base_url=str(project)).write_pdf(str(project / 'USER_GUIDE.pdf'))
@@ -115,7 +115,7 @@ import markdown
 from weasyprint import HTML
 
 project = Path('/home/psk/Dropbox/dev/PyRpiCamController')
-md_text = (project / 'USER_GUIDE_SWE.md').read_text(encoding='utf-8')
+md_text = (project / 'docs/USER_GUIDE_SWE.md').read_text(encoding='utf-8')
 # [Same process, but read _SWE file, write _SWE PDF...]
 "
 ```
