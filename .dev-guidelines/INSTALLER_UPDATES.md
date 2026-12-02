@@ -42,7 +42,7 @@ packages_to_install = [
 
 **Also update:**
 - `requirements.txt` with version pin
-- `INSTALLATION.md` if package needs system dependencies (e.g., `libpango1.0-0` for weasyprint)
+- `docs/INSTALLATION.md` if package needs system dependencies (e.g., `libpango1.0-0` for weasyprint)
 - `README.md` if affecting minimum system specs
 
 **Related Files to Check:**
@@ -86,7 +86,7 @@ system_packages = {
 ```
 
 **Also update:**
-- `INSTALLATION.md` with new system requirements section
+- `docs/INSTALLATION.md` with new system requirements section
 - `.github/workflows/setup.sh` if using CI/CD
 
 ### Type 3: New Service File or Startup Script
@@ -118,8 +118,8 @@ setup_new_service()  # Add this
 
 **Also update:**
 - Service file must have correct `User=`, `WorkingDirectory=`, `ExecStart=` paths
-- Add entry to `TROUBLESHOOTING.md` with `systemctl status` commands
-- Add entry to `INSTALLATION.md` listing all installed services
+- Add entry to `docs/TROUBLESHOOTING.md` with `systemctl status` commands
+- Add entry to `docs/INSTALLATION.md` listing all installed services
 - Add entry to `README.md` if service is user-facing
 
 ### Type 4: New Shared Directory or Configuration File
@@ -192,8 +192,8 @@ def detect_hardware():
 ```
 
 **Also update:**
-- `INSTALLATION.md` with new hardware option
-- `USER_GUIDE.md` if hardware is user-configurable
+- `docs/INSTALLATION.md` with new hardware option
+- `docs/USER_GUIDE.md` if hardware is user-configurable
 - `ARCHITECTURE.md` if adding new subsystem
 
 ### Type 6: New Startup or Initialization Script
@@ -257,7 +257,7 @@ def setup_web_service():
 # Also update:
 # - WebGui/templates/ -- New templates must be included in package
 # - WebGui/static/ -- CSS/JS changes included
-# - USER_GUIDE.md -- Document new UI elements
+# - docs/USER_GUIDE.md -- Document new UI elements
 ```
 
 ## Installer Structure
@@ -299,13 +299,13 @@ def main():
 Before pushing code with installer changes:
 
 - ✅ New package? Added to pip batch + `requirements.txt`
-- ✅ New system package? Added to apt batch + `INSTALLATION.md`
+- ✅ New system package? Added to apt batch + `docs/INSTALLATION.md`
 - ✅ New service? Enabled + started in `setup_services()`
 - ✅ New script? Copied + made executable in installer
 - ✅ New directory? Created + permissions set in installer
-- ✅ New hardware option? Prompted for + documented in `INSTALLATION.md`
+- ✅ New hardware option? Prompted for + documented in `docs/INSTALLATION.md`
 - ✅ Installation script tested? Ran full install on fresh Raspberry Pi (or using test_package.py)
-- ✅ Documentation updated? `INSTALLATION.md`, `USER_GUIDE.md`, `TROUBLESHOOTING.md` as needed
+- ✅ Documentation updated? `docs/INSTALLATION.md`, `docs/USER_GUIDE.md`, `docs/TROUBLESHOOTING.md` as needed
 - ✅ Backwards compatible? (Or noted as breaking change in commit message)
 - ✅ Commit message references installer changes? (e.g., "feat: add motion detection - updated installer")
 

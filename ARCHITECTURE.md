@@ -29,6 +29,23 @@ PyRpiCamController is a service-based Raspberry Pi camera system with a state-ma
 - User overrides are persisted to `Settings/user_settings.json`.
 - Web edits are tracked as pending and applied via **Apply Changes & Restart Service**.
 - Apply path is restart-only by policy.
+- Pending changes use lock-protected, atomic file persistence to remain safe across concurrent web workers.
+- Bulk settings edits are staged in memory and flushed once per request to reduce disk churn.
+
+## Web UI Localization Model
+
+- Web UI language is resolved in this order: query parameter (`lang`) → cookie (`webgui_lang`) → default `en`.
+- UI translation maps are loaded from `WebGui/i18n/<lang>.json`.
+- Settings labels/descriptions/section headers are localized from `WebGui/i18n/settings.<lang>.json`.
+- Current supported languages are English (`en`) and Swedish (`sv`), with a key-based structure prepared for adding more languages.
+- API responses include key-based fields (`message_key`, `error_key`) alongside text fields for backward compatibility.
+
+## Web Control-Plane Coordination
+
+- Service-control endpoints are serialized via a shared lock so concurrent restart/pause/play/reboot/shutdown/calibration requests cannot overlap unsafely.
+- Restart requests are coalesced when a restart is already pending.
+- Restart handoff between Web GUI and MainLoop uses a shared lock file and atomic request file updates/consumption.
+- Service-action telemetry is persisted in a shared metrics file with lock + atomic replace, exposed by Web API for diagnostics.
 
 ## Camera and Stream Architecture
 
@@ -63,7 +80,7 @@ PyRpiCamController is a service-based Raspberry Pi camera system with a state-ma
 ## OTA Architecture
 
 The OTA system is split between device-side update logic and backend release management.
-For detailed daemon/update flow, settings, trigger paths, and failure modes, see `OTA_DAEMON_GUIDE.md`.
+For detailed daemon/update flow, settings, trigger paths, and failure modes, see `docs/OTA_DAEMON_GUIDE.md`.
 
 ### Device-side OTA
 
@@ -99,7 +116,11 @@ Device-side endpoints and responsibilities (remaining in this repo):
 
 - Runtime status file: `/tmp/cam_runtime_status.json`
 - Apply trigger file: `/tmp/cam_reload_settings.txt`
+- Apply trigger lock file: `/tmp/cam_reload_settings.lock`
 - Pending changes file: `/tmp/webgui_pending_changes.json`
+- Pending changes lock file: `/tmp/webgui_pending_changes.lock`
+- Service action metrics file: `/tmp/cam_service_action_metrics.json`
+- Service action metrics lock file: `/tmp/cam_service_action_metrics.lock`
 - Logs via systemd journal and optional file logging
 
 ## Design Principles

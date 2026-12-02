@@ -8,8 +8,8 @@ This guide explains how to set up and use your camera system.
 
 Click the image to open full size:
 
-<a href="_doc/Setup-and-operation-flow-v2.png">
-  <img src="_doc/Setup-and-operation-flow-v2.png" alt="PyRpiCamController setup and operation flow" width="560">
+<a href="docs/assets/Setup-and-operation-flow-v2.png">
+  <img src="docs/assets/Setup-and-operation-flow-v2.png" alt="PyRpiCamController setup and operation flow" width="560">
 </a>
 
 ## 🚀 First Setup (WiFi Configuration)
@@ -45,9 +45,10 @@ Once WiFi is configured, your camera system provides two ways to access files an
 - **URL**: `http://[device-name].local`
 - **What it does**: Camera settings, live view, capture controls
 - **When available**: Only when connected to your WiFi network
+- **Language**: Use the top-right flag selector to switch between English and Swedish
 
 ### File Sharing (SMB/Samba)
-For the connection to work, use the address and credetials on the provided sticker.
+For the connection to work, use the address and credentials on the provided sticker.
 - **Windows**: Open File Explorer → `\\[device-name].local\shared`
 - **Mac**: Finder → Go → Connect to Server → `smb://[device-name].local/shared`
 - **What you'll find after login**: 

@@ -26,5 +26,5 @@ This directory contains project guidelines for contributors and coding agents. T
 
 - `.dev-guidelines/` — Internal contributor/agent guidance
 - `ARCHITECTURE.md` — Public technical overview
-- `INSTALLATION.md`, `USER_GUIDE.md`, `USER_GUIDE_SWE.md` — Public usage docs
-- `TROUBLESHOOTING.md`, `SMB_FILE_SHARING.md` — Public support docs
+- `docs/INSTALLATION.md`, `docs/USER_GUIDE.md`, `docs/USER_GUIDE_SWE.md` — Public usage docs
+- `docs/TROUBLESHOOTING.md`, `docs/SMB_FILE_SHARING.md` — Public support docs

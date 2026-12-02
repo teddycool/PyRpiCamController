@@ -10,8 +10,8 @@ All kod och en massa övrig dokumentation finns på github: https://github.com/t
 
 Klicka på bilden för att öppna full storlek:
 
-<a href="_doc/Setup-and-operation-flow-swe.png">
-  <img src="_doc/Setup-and-operation-flow-swe.png" alt="PyRpiCamController flöde för installation och drift" width="560">
+<a href="docs/assets/Setup-and-operation-flow-swe.png">
+  <img src="docs/assets/Setup-and-operation-flow-swe.png" alt="PyRpiCamController flöde för installation och drift" width="560">
 </a>
 
 ## 🚀 Första uppstart (WiFi-konfiguration)

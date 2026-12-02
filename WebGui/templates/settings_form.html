@@ -5,11 +5,11 @@ The project is licensed under GNU GPLv3, check the LICENSE file for details.
 -->
 
 <!DOCTYPE html>
-<html lang="en">
+<html lang="{{ current_lang }}">
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Camera Settings</title>
+    <title>{{ i18n.get('ui', {}).get('title', 'Camera Settings') }}</title>
     <script src="https://cdn.jsdelivr.net/npm/marked/marked.min.js"></script>
     <style>
         /* Sensorwebben Brand Colors and Typography */
@@ -52,6 +52,41 @@ The project is licensed under GNU GPLv3, check the LICENSE file for details.
             font-size: 2.2rem;
             font-weight: 600;
             text-shadow: 0 2px 4px rgba(44, 90, 160, 0.1);
+        }
+        .header-row {
+            display: flex;
+            justify-content: space-between;
+            align-items: flex-start;
+            gap: 12px;
+            margin-bottom: 8px;
+        }
+        .header-row h1 {
+            flex: 1;
+            margin: 0;
+            text-align: center;
+        }
+        .language-switch {
+            display: inline-flex;
+            align-items: center;
+            gap: 8px;
+            font-size: 0.85rem;
+            color: var(--light-text);
+            white-space: nowrap;
+        }
+        .language-switch .flag-link {
+            text-decoration: none;
+            font-size: 1.1rem;
+            padding: 2px 6px;
+            border-radius: 6px;
+            border: 1px solid transparent;
+            transition: background-color 0.2s ease, border-color 0.2s ease;
+        }
+        .language-switch .flag-link.active {
+            border-color: var(--secondary-color);
+            background: rgba(74, 144, 194, 0.15);
+        }
+        .language-switch .flag-link:hover {
+            background: rgba(74, 144, 194, 0.1);
         }
         .device-hostname {
             text-align: center;
@@ -1186,8 +1221,15 @@ The project is licensed under GNU GPLv3, check the LICENSE file for details.
 </head>
 <body>
     <div class="container">
-        <h1>Camera Controller Settings</h1>
-        <div class="device-hostname">Camera: {{ hostname }}</div>
+        <div class="header-row">
+            <h1>{{ i18n.get('ui', {}).get('header', 'Camera Controller Settings') }}</h1>
+            <div class="language-switch" aria-label="{{ i18n.get('ui', {}).get('language', {}).get('label', 'Language') }}">
+                <span>{{ i18n.get('ui', {}).get('language', {}).get('label', 'Language') }}:</span>
+                <a class="flag-link {% if current_lang == 'en' %}active{% endif %}" href="/?level={{ current_level }}&lang=en" title="{{ i18n.get('ui', {}).get('language', {}).get('english', 'English') }}" aria-label="{{ i18n.get('ui', {}).get('language', {}).get('english', 'English') }}">🇬🇧</a>
+                <a class="flag-link {% if current_lang == 'sv' %}active{% endif %}" href="/?level={{ current_level }}&lang=sv" title="{{ i18n.get('ui', {}).get('language', {}).get('swedish', 'Swedish') }}" aria-label="{{ i18n.get('ui', {}).get('language', {}).get('swedish', 'Swedish') }}">🇸🇪</a>
+            </div>
+        </div>
+        <div class="device-hostname">{{ i18n.get('ui', {}).get('camera_prefix', 'Camera') }}: {{ hostname }}</div>
         
         <!-- Temperature Status Header -->
         <div class="temperature-header">
@@ -1214,52 +1256,52 @@ The project is licensed under GNU GPLv3, check the LICENSE file for details.
         <div class="device-actions-grid" style="margin: 10px 0 14px 0;">
             <div class="device-action-card">
                 <button type="button" class="device-action-button pause" id="pauseCameraBtn" onclick="toggleCameraService()">
-                    ⏹ Stop Camera Service
+                    {{ i18n.get('device', {}).get('stop_service', '⏹ Stop Camera Service') }}
                 </button>
-                <p class="device-action-desc" id="pauseCameraDesc">Stops only the camera service (camcontroller.service). Web GUI, SMB, and OTA services keep running.</p>
+                <p class="device-action-desc" id="pauseCameraDesc">{{ i18n.get('device', {}).get('stop_desc', 'Stops only the camera service (camcontroller.service). Web GUI, SMB, and OTA services keep running.') }}</p>
             </div>
             <div class="device-action-card">
                 <button type="button" class="device-action-button reboot" id="rebootDeviceBtn" onclick="openDeviceActionDialog('reboot')">
-                    🔁 Restart Camera
+                    {{ i18n.get('device', {}).get('restart_button', '🔁 Restart Camera') }}
                 </button>
-                <p class="device-action-desc">Performs a full reboot of the camera device and returns it to normal operation after it starts again.</p>
+                <p class="device-action-desc">{{ i18n.get('device', {}).get('restart_desc', 'Performs a full reboot of the camera device and returns it to normal operation after it starts again.') }}</p>
             </div>
             <div class="device-action-card">
                 <button type="button" class="device-action-button shutdown" id="shutdownDeviceBtn" onclick="openDeviceActionDialog('shutdown')">
-                    ⏻ Shut Down Camera
+                    {{ i18n.get('device', {}).get('shutdown_button', '⏻ Shut Down Camera') }}
                 </button>
-                <p class="device-action-desc">Powers the camera device off completely. After it is off, unplug it and plug it back in to restart it.</p>
+                <p class="device-action-desc">{{ i18n.get('device', {}).get('shutdown_desc', 'Powers the camera device off completely. After it is off, unplug it and plug it back in to restart it.') }}</p>
             </div>
         </div>
-        <div class="device-actions-status" id="deviceActionsStatus">Ready to stop/start the camera service, restart, or shut down the camera device.</div>
+        <div class="device-actions-status" id="deviceActionsStatus">{{ i18n.get('device', {}).get('status_ready', 'Ready to stop/start the camera service, restart, or shut down the camera device.') }}</div>
         
         <!-- Status/Basic/Advanced/Docs Tabs -->
         <div class="tabs">
-            <a href="/?level=status" class="tab {% if current_level == 'status' %}active{% endif %}">Status</a>
-            <a href="/?level=basic" class="tab {% if current_level == 'basic' %}active{% endif %}">Basic Settings</a>
-            <a href="/?level=advanced" class="tab {% if current_level == 'advanced' %}active{% endif %}">Advanced Settings</a>
-            <a href="/?level=metrics" class="tab {% if current_level == 'metrics' %}active{% endif %}">📈 Metrics</a>
-            <a href="/?level=docs" class="tab {% if current_level == 'docs' %}active{% endif %}">📖 Docs</a>
+            <a href="/?level=status&lang={{ current_lang }}" class="tab {% if current_level == 'status' %}active{% endif %}">{{ i18n.get('tabs', {}).get('status', 'Status') }}</a>
+            <a href="/?level=basic&lang={{ current_lang }}" class="tab {% if current_level == 'basic' %}active{% endif %}">{{ i18n.get('tabs', {}).get('basic', 'Basic Settings') }}</a>
+            <a href="/?level=advanced&lang={{ current_lang }}" class="tab {% if current_level == 'advanced' %}active{% endif %}">{{ i18n.get('tabs', {}).get('advanced', 'Advanced Settings') }}</a>
+            <a href="/?level=metrics&lang={{ current_lang }}" class="tab {% if current_level == 'metrics' %}active{% endif %}">{{ i18n.get('tabs', {}).get('metrics', '📈 Metrics') }}</a>
+            <a href="/?level=docs&lang={{ current_lang }}" class="tab {% if current_level == 'docs' %}active{% endif %}">{{ i18n.get('tabs', {}).get('docs', '📖 Docs') }}</a>
         </div>
         
         <div style="background-color: {% if current_level == 'status' %}#e6f4ff{% elif current_level == 'basic' %}#d4edda{% elif current_level == 'advanced' %}#fff3cd{% elif current_level == 'metrics' %}#f3e8ff{% else %}#f0e6ff{% endif %}; 
                     color: {% if current_level == 'status' %}#0c5460{% elif current_level == 'basic' %}#155724{% elif current_level == 'advanced' %}#856404{% elif current_level == 'metrics' %}#5b2c87{% else %}#4a235a{% endif %}; 
                     padding: 15px; border-radius: 4px; margin-bottom: 20px;">
-            <strong>{% if current_level == 'status' %}Status{% elif current_level == 'basic' %}Basic Settings{% elif current_level == 'advanced' %}Advanced Settings{% elif current_level == 'metrics' %}Metrics{% else %}Documentation{% endif %}:</strong>
+            <strong>{% if current_level == 'status' %}{{ i18n.get('level', {}).get('status_title', 'Status') }}{% elif current_level == 'basic' %}{{ i18n.get('level', {}).get('basic_title', 'Basic Settings') }}{% elif current_level == 'advanced' %}{{ i18n.get('level', {}).get('advanced_title', 'Advanced Settings') }}{% elif current_level == 'metrics' %}{{ i18n.get('level', {}).get('metrics_title', 'Metrics') }}{% else %}{{ i18n.get('level', {}).get('docs_title', 'Documentation') }}{% endif %}:</strong>
             {% if current_level == 'status' %}
-                Live status overview for streaming and OTA updates.
-                <a href="/?level=basic" style="color: #0c5460; text-decoration: underline;">Go to Basic Settings</a>
+                {{ i18n.get('level', {}).get('status_desc', 'Live status overview for streaming and OTA updates.') }}
+                <a href="/?level=basic&lang={{ current_lang }}" style="color: #0c5460; text-decoration: underline;">{{ i18n.get('level', {}).get('go_basic', 'Go to Basic Settings') }}</a>
             {% elif current_level == 'basic' %}
-                Essential camera settings for normal operation. 
-                <a href="/?level=advanced" style="color: #155724; text-decoration: underline;">Need more options?</a>
+                {{ i18n.get('level', {}).get('basic_desc', 'Essential camera settings for normal operation.') }} 
+                <a href="/?level=advanced&lang={{ current_lang }}" style="color: #155724; text-decoration: underline;">{{ i18n.get('level', {}).get('need_more', 'Need more options?') }}</a>
             {% elif current_level == 'advanced' %}
-                Advanced configuration options for experienced users.
-                <a href="/?level=basic" style="color: #856404; text-decoration: underline;">Back to Basic Settings</a>
+                {{ i18n.get('level', {}).get('advanced_desc', 'Advanced configuration options for experienced users.') }}
+                <a href="/?level=basic&lang={{ current_lang }}" style="color: #856404; text-decoration: underline;">{{ i18n.get('level', {}).get('back_basic', 'Back to Basic Settings') }}</a>
             {% elif current_level == 'metrics' %}
-                Recent structured telemetry from the camera device.
-                <a href="/?level=status" style="color: #5b2c87; text-decoration: underline;">Back to Status</a>
+                {{ i18n.get('level', {}).get('metrics_desc', 'Recent structured telemetry from the camera device.') }}
+                <a href="/?level=status&lang={{ current_lang }}" style="color: #5b2c87; text-decoration: underline;">{{ i18n.get('level', {}).get('back_status', 'Back to Status') }}</a>
             {% else %}
-                Browse guides and reference documentation.
+                {{ i18n.get('level', {}).get('docs_desc', 'Browse guides and reference documentation.') }}
             {% endif %}
         </div>
         
@@ -1281,7 +1323,7 @@ The project is licensed under GNU GPLv3, check the LICENSE file for details.
             {% if current_level == 'status' %}
             <!-- Streaming Status Panel -->
             <div class="section streaming-controls">
-                <h3 class="section-title">📹 Local Stream</h3>
+                <h3 class="section-title">{{ i18n.get('section', {}).get('local_stream', '📹 Local Stream') }}</h3>
                 <div class="section-content">
                     <div class="stream-status" id="streamStatus">
                         <div class="status-indicator">
@@ -1353,7 +1395,7 @@ The project is licensed under GNU GPLv3, check the LICENSE file for details.
 
             <!-- Software Updates Panel -->
             <div class="section updates">
-                <h3 class="section-title">📦 Updates (OTA)</h3>
+                <h3 class="section-title">{{ i18n.get('section', {}).get('updates', '📦 Updates (OTA)') }}</h3>
                 <div class="section-content">
                     <div class="update-status" id="updateStatus">
                         <div class="version-info">
@@ -1411,7 +1453,7 @@ The project is licensed under GNU GPLv3, check the LICENSE file for details.
             </div>
             {% elif current_level == 'metrics' %}
             <div class="section metrics-panel">
-                <h3 class="section-title">📈 Metrics History</h3>
+                <h3 class="section-title">{{ i18n.get('section', {}).get('metrics_history', '📈 Metrics History') }}</h3>
                 <div class="section-content">
                     <div class="metrics-toolbar">
                         <div>
@@ -1480,7 +1522,7 @@ The project is licensed under GNU GPLv3, check the LICENSE file for details.
             {% elif current_level == 'docs' %}
             <!-- Documentation Tab -->
             <div class="section docs-panel">
-                <h3 class="section-title">📖 Documentation</h3>
+                <h3 class="section-title">{{ i18n.get('section', {}).get('documentation', '📖 Documentation') }}</h3>
                 <div class="section-content">
                     <div class="docs-layout">
                         <div class="docs-sidebar">
@@ -1569,8 +1611,8 @@ The project is licensed under GNU GPLv3, check the LICENSE file for details.
                                    name="{{ field_path }}" 
                                    value="{{ current_value|join(', ') if current_value else '' }}"
                                    {% if is_readonly %}readonly class="readonly-field"{% endif %}
-                                placeholder="Enter comma-separated values">
-                            <div class="validation-info">Enter values separated by commas (e.g. 640, 480)</div>
+                                placeholder="{{ i18n.get('ui', {}).get('tuple_placeholder', 'Enter comma-separated values') }}">
+                            <div class="validation-info">{{ i18n.get('ui', {}).get('tuple_validation', 'Enter values separated by commas (e.g. 640, 480)') }}</div>
                         
                         {% else %}
                             <input type="{% if field_info.type == 'password' %}password{% elif field_info.type == 'int' or field_info.type == 'float' %}number{% else %}text{% endif %}" 
@@ -1586,11 +1628,11 @@ The project is licensed under GNU GPLv3, check the LICENSE file for details.
                         {% if field_info.get('min') is not none or field_info.get('max') is not none %}
                         <div class="validation-info">
                             {% if field_info.get('min') is not none and field_info.get('max') is not none %}
-                                Intervall: {{ field_info.min }} - {{ field_info.max }}
+                                {{ i18n.get('ui', {}).get('range_label', 'Range') }}: {{ field_info.min }} - {{ field_info.max }}
                             {% elif field_info.get('min') is not none %}
-                                Minimum: {{ field_info.min }}
+                                {{ i18n.get('ui', {}).get('minimum_label', 'Minimum') }}: {{ field_info.min }}
                             {% elif field_info.get('max') is not none %}
-                                Maximum: {{ field_info.max }}
+                                {{ i18n.get('ui', {}).get('maximum_label', 'Maximum') }}: {{ field_info.max }}
                             {% endif %}
                         </div>
                         {% endif %}
@@ -1603,28 +1645,28 @@ The project is licensed under GNU GPLv3, check the LICENSE file for details.
 
             <!-- Apply Changes Panel -->
             <div class="section apply-changes">
-                <h3 class="section-title">⚙️ Apply Changes</h3>
+                <h3 class="section-title">{{ i18n.get('section', {}).get('apply_changes', '⚙️ Apply Changes') }}</h3>
                 <div class="section-content">
                     <div class="changes-status" id="changesStatus">
                         <div class="status-indicator">
                             <span class="status-light" id="changesStatusLight"></span>
-                            <span id="changesStatusText">All settings are active - no restart needed</span>
+                            <span id="changesStatusText">{{ i18n.get('apply', {}).get('all_active', 'All settings are active - no restart needed') }}</span>
                         </div>
                     </div>
                     
                     <div class="pending-changes" id="pendingChangesList" style="display: none;">
-                        <p class="changes-header">⚠️ Settings changed - restart needed to apply:</p>
+                        <p class="changes-header">{{ i18n.get('apply', {}).get('changed_restart', '⚠️ Settings changed - restart needed to apply:') }}</p>
                         <ul id="changesList"></ul>
                     </div>
                     
                     <div class="apply-actions" id="applyActions">
                         <button type="button" class="apply-button" id="applyRestartBtn" disabled>
-                            🔄 Apply Changes & Restart Service
+                            {{ i18n.get('apply', {}).get('button', '🔄 Apply Changes & Restart Service') }}
                         </button>
                         <p class="apply-info">
                             <small>
-                                <strong>ℹ️ Service restart:</strong> Applies all settings changes.<br>
-                                Camera functions will be briefly interrupted during restart.
+                                <strong>{{ i18n.get('apply', {}).get('restart_label', 'ℹ️ Service restart:') }}</strong> {{ i18n.get('apply', {}).get('restart_desc', 'Applies all settings changes.') }}<br>
+                                {{ i18n.get('apply', {}).get('restart_interrupt', 'Camera functions will be briefly interrupted during restart.') }}
                             </small>
                         </p>
                     </div>
@@ -1636,17 +1678,61 @@ The project is licensed under GNU GPLv3, check the LICENSE file for details.
     <div class="confirm-modal-overlay" id="deviceActionModal" aria-hidden="true">
         <div class="confirm-modal" role="dialog" aria-modal="true" aria-labelledby="deviceActionModalTitle">
             <div class="confirm-modal-header">
-                <h3 class="confirm-modal-title" id="deviceActionModalTitle">Confirm action</h3>
+                <h3 class="confirm-modal-title" id="deviceActionModalTitle">{{ i18n.get('modal', {}).get('confirm_action', 'Confirm action') }}</h3>
             </div>
             <div class="confirm-modal-body" id="deviceActionModalBody"></div>
             <div class="confirm-modal-actions">
-                <button type="button" class="confirm-modal-button cancel" id="deviceActionCancelBtn" onclick="closeDeviceActionDialog()">Cancel</button>
-                <button type="button" class="confirm-modal-button confirm" id="deviceActionConfirmBtn" onclick="confirmDeviceAction()">OK</button>
+                <button type="button" class="confirm-modal-button cancel" id="deviceActionCancelBtn" onclick="closeDeviceActionDialog()">{{ i18n.get('modal', {}).get('cancel', 'Cancel') }}</button>
+                <button type="button" class="confirm-modal-button confirm" id="deviceActionConfirmBtn" onclick="confirmDeviceAction()">{{ i18n.get('modal', {}).get('ok', 'OK') }}</button>
             </div>
         </div>
     </div>
 
     <script>
+        const I18N = {{ i18n|tojson }};
+        function t(key, fallback = '') {
+            const value = key.split('.').reduce((acc, part) => {
+                if (acc && typeof acc === 'object' && Object.prototype.hasOwnProperty.call(acc, part)) {
+                    return acc[part];
+                }
+                return null;
+            }, I18N);
+            return typeof value === 'string' ? value : fallback;
+        }
+
+        function formatTemplate(template, params = {}) {
+            return String(template).replace(/\{(\w+)\}/g, (_, key) => {
+                if (Object.prototype.hasOwnProperty.call(params, key)) {
+                    return String(params[key]);
+                }
+                return `{${key}}`;
+            });
+        }
+
+        function apiText(payload, field, fallbackText = '') {
+            if (!payload || typeof payload !== 'object') {
+                return fallbackText;
+            }
+
+            const keyField = `${field}_key`;
+            const paramsField = `${field}_params`;
+            const key = payload[keyField];
+
+            if (typeof key === 'string' && key.length > 0) {
+                const translated = t(key, payload[field] || fallbackText || key);
+                const params = payload[paramsField] && typeof payload[paramsField] === 'object'
+                    ? payload[paramsField]
+                    : {};
+                return formatTemplate(translated, params);
+            }
+
+            if (typeof payload[field] === 'string' && payload[field].length > 0) {
+                return payload[field];
+            }
+
+            return fallbackText;
+        }
+
         // Streaming control functionality
         let streamStatus = {
             running: false,
@@ -1662,18 +1748,18 @@ The project is licensed under GNU GPLv3, check the LICENSE file for details.
 
         const DEVICE_ACTION_CONFIG = {
             reboot: {
-                title: 'Restart Camera Device',
-                buttonLabel: 'OK, reboot',
+                title: t('js.reboot_title', 'Restart Camera Device'),
+                buttonLabel: t('js.reboot_confirm_button', 'OK, reboot'),
                 endpoint: '/api/service/reboot-device',
-                statusText: 'Reboot requested. The camera device will restart shortly.',
-                warningHtml: 'This will force the camera device to reboot. The web interface and stream will disconnect briefly while the device restarts. Click OK only if you want to continue.'
+                statusText: t('js.reboot_status', 'Reboot requested. The camera device will restart shortly.'),
+                warningHtml: t('js.reboot_warning', 'This will force the camera device to reboot. The web interface and stream will disconnect briefly while the device restarts. Click OK only if you want to continue.')
             },
             shutdown: {
-                title: 'Shut Down Camera Device',
-                buttonLabel: 'OK, shut down',
+                title: t('js.shutdown_title', 'Shut Down Camera Device'),
+                buttonLabel: t('js.shutdown_confirm_button', 'OK, shut down'),
                 endpoint: '/api/service/shutdown-device',
-                statusText: 'Shutdown requested. After the camera powers off, unplug it and plug it back in to start it again.',
-                warningHtml: 'This will power the camera device off completely. It will not restart on its own. After it is fully off, unplug the camera and plug it back in to start it again. Click OK only if you want to continue.'
+                statusText: t('js.shutdown_status', 'Shutdown requested. After the camera powers off, unplug it and plug it back in to start it again.'),
+                warningHtml: t('js.shutdown_warning', 'This will power the camera device off completely. It will not restart on its own. After it is fully off, unplug the camera and plug it back in to start it again. Click OK only if you want to continue.')
             }
         };
 
@@ -1686,7 +1772,7 @@ The project is licensed under GNU GPLv3, check the LICENSE file for details.
             updateStreamStatus();
             updateTemperatureStatus();
             updatePendingChanges();
-            updateDeviceActionStatus('Ready to stop/start the camera service, restart, or shut down the camera device.');
+            updateDeviceActionStatus(t('device.status_ready', 'Ready to stop/start the camera service, restart, or shut down the camera device.'));
             refreshCameraServiceState();
 
             // OTA panel is rendered on status tab only.
@@ -1723,7 +1809,7 @@ The project is licensed under GNU GPLv3, check the LICENSE file for details.
 
             if (refreshBtn) {
                 refreshBtn.disabled = true;
-                refreshBtn.textContent = '⏳ Loading...';
+                refreshBtn.textContent = t('js.loading', '⏳ Loading...');
             }
             if (summary) {
                 summary.textContent = 'Loading 24-hour metrics history...';
@@ -1743,7 +1829,7 @@ The project is licensed under GNU GPLv3, check the LICENSE file for details.
                 .finally(() => {
                     if (refreshBtn) {
                         refreshBtn.disabled = false;
-                        refreshBtn.textContent = '🔄 Refresh';
+                        refreshBtn.textContent = t('js.refresh', '🔄 Refresh');
                     }
                 });
         }
@@ -2164,16 +2250,16 @@ The project is licensed under GNU GPLv3, check the LICENSE file for details.
             if (isActive) {
                 button.classList.remove('play');
                 button.classList.add('pause');
-                button.textContent = '⏹ Stop Camera Service';
+                button.textContent = t('device.stop_service', '⏹ Stop Camera Service');
                 if (description) {
-                    description.textContent = 'Stops only the camera service (camcontroller.service). Web GUI, SMB, and OTA services keep running.';
+                    description.textContent = t('device.stop_desc', 'Stops only the camera service (camcontroller.service). Web GUI, SMB, and OTA services keep running.');
                 }
             } else {
                 button.classList.remove('pause');
                 button.classList.add('play');
-                button.textContent = '▶️ Start Camera Service';
+                button.textContent = t('device.start_service', '▶️ Start Camera Service');
                 if (description) {
-                    description.textContent = 'Starts only the camera service (camcontroller.service) again. Web GUI, SMB, and OTA services stay unaffected.';
+                    description.textContent = t('device.start_desc', 'Starts only the camera service (camcontroller.service) again. Web GUI, SMB, and OTA services stay unaffected.');
                 }
             }
         }
@@ -2202,7 +2288,7 @@ The project is licensed under GNU GPLv3, check the LICENSE file for details.
             if (cameraServiceActive === null) {
                 await refreshCameraServiceState();
                 if (cameraServiceActive === null) {
-                    updateDeviceActionStatus('Could not read camera service state. Please try again.');
+                    updateDeviceActionStatus(t('ui.error_camera_state_unavailable', 'Could not read camera service state. Please try again.'));
                     return;
                 }
             }
@@ -2225,15 +2311,16 @@ The project is licensed under GNU GPLv3, check the LICENSE file for details.
                 if (response.ok && data.success) {
                     cameraServiceActive = Boolean(data.target_active);
                     updatePauseButtonUi(cameraServiceActive);
-                    updateDeviceActionStatus(data.message || 'Camera service action requested.');
+                    updateDeviceActionStatus(apiText(data, 'message', t('ui.camera_service_action_requested', 'Camera service action requested.')));
                     setTimeout(refreshCameraServiceState, 2500);
                 } else {
-                    updateDeviceActionStatus(data.error || data.message || 'Failed to toggle camera service.');
+                    const fallbackError = t('ui.error_toggle_camera_service', 'Failed to toggle camera service.');
+                    updateDeviceActionStatus(apiText(data, 'error', apiText(data, 'message', fallbackError)));
                     await refreshCameraServiceState();
                 }
             } catch (error) {
                 console.error('Failed to toggle camera service:', error);
-                updateDeviceActionStatus('Failed to toggle camera service. Please try again.');
+                updateDeviceActionStatus(t('ui.error_toggle_camera_service_retry', 'Failed to toggle camera service. Please try again.'));
                 await refreshCameraServiceState();
             } finally {
                 pauseButton.disabled = false;
@@ -2253,7 +2340,7 @@ The project is licensed under GNU GPLv3, check the LICENSE file for details.
 
             pendingDeviceAction = action;
             title.textContent = config.title;
-            body.innerHTML = `<p class="confirm-modal-warning">${config.warningHtml}</p><p>Press OK to continue or Cancel to stop.</p>`;
+            body.innerHTML = `<p class="confirm-modal-warning">${config.warningHtml}</p><p>${t('modal.ok_continue_cancel', 'Press OK to continue or Cancel to stop.')}</p>`;
             confirmButton.textContent = config.buttonLabel;
             modal.classList.add('show');
             modal.setAttribute('aria-hidden', 'false');
@@ -2294,19 +2381,19 @@ The project is licensed under GNU GPLv3, check the LICENSE file for details.
                 const data = await response.json().catch(() => ({}));
 
                 if (response.ok && data.success) {
-                    updateDeviceActionStatus(data.message || config.statusText);
+                    updateDeviceActionStatus(apiText(data, 'message', config.statusText));
                     if (action === 'reboot') {
                         setTimeout(() => {
                             location.reload();
                         }, 5000);
                     }
                 } else {
-                    updateDeviceActionStatus(data.error || data.message || 'Failed to complete the device action.');
+                    updateDeviceActionStatus(apiText(data, 'error', apiText(data, 'message', t('ui.error_device_action_failed', 'Failed to complete the device action.'))));
                     setDeviceActionButtonsDisabled(false);
                 }
             } catch (error) {
                 console.error('Device action failed:', error);
-                updateDeviceActionStatus('Failed to complete the device action. Please try again.');
+                updateDeviceActionStatus(t('ui.error_device_action_failed_retry', 'Failed to complete the device action. Please try again.'));
                 setDeviceActionButtonsDisabled(false);
             }
         }
@@ -2386,7 +2473,7 @@ The project is licensed under GNU GPLv3, check the LICENSE file for details.
 
                     const statusMessage = `Calibration complete. Manual WB set to R=${red}, B=${blue}; ${restartText}`;
                     updateWbCalibrationStatus(statusMessage);
-                    updateDeviceActionStatus(data.message || 'White balance calibration completed.');
+                    updateDeviceActionStatus(apiText(data, 'message', t('ui.wb_completed', 'White balance calibration completed.')));
                     showMessage(statusMessage, 'success');
 
                     await refreshCameraServiceState();
@@ -2394,17 +2481,17 @@ The project is licensed under GNU GPLv3, check the LICENSE file for details.
                     updateTemperatureStatus();
                     updatePendingChanges();
                 } else {
-                    const errorMessage = data.error || data.message || 'White balance calibration failed.';
+                    const errorMessage = apiText(data, 'error', apiText(data, 'message', t('ui.wb_failed', 'White balance calibration failed.')));
                     updateWbCalibrationStatus(`Calibration failed: ${errorMessage}`, true);
-                    updateDeviceActionStatus('White balance calibration failed.');
+                    updateDeviceActionStatus(t('ui.wb_failed', 'White balance calibration failed.'));
                     showMessage(errorMessage, 'error');
                     await refreshCameraServiceState();
                 }
             } catch (error) {
                 console.error('WB calibration failed:', error);
                 updateWbCalibrationStatus('Calibration failed due to connection or server error.', true);
-                updateDeviceActionStatus('White balance calibration failed. Please try again.');
-                showMessage('White balance calibration failed. Please try again.', 'error');
+                updateDeviceActionStatus(t('ui.wb_failed_retry', 'White balance calibration failed. Please try again.'));
+                showMessage(t('ui.wb_failed_retry', 'White balance calibration failed. Please try again.'), 'error');
                 await refreshCameraServiceState();
             } finally {
                 calibrateBtn.disabled = false;
@@ -2504,7 +2591,7 @@ The project is licensed under GNU GPLv3, check the LICENSE file for details.
                 if (changes.length > 0) {
                     // Show pending changes
                     statusLight.className = 'status-light stopped';
-                    statusText.textContent = `${changes.length} setting(s) changed - restart needed to apply`;
+                    statusText.textContent = t('js.pending_changed', '{count} setting(s) changed - restart needed to apply').replace('{count}', String(changes.length));
                     
                     // Update changes list
                     const changesList = document.getElementById('changesList');
@@ -2520,7 +2607,7 @@ The project is licensed under GNU GPLv3, check the LICENSE file for details.
                 } else {
                     // No pending changes
                     statusLight.className = 'status-light running';
-                    statusText.textContent = 'All settings are active - no restart needed';
+                    statusText.textContent = t('apply.all_active', 'All settings are active - no restart needed');
                     pendingDiv.style.display = 'none';
                     applyButton.disabled = true;
                 }
@@ -2555,12 +2642,12 @@ The project is licensed under GNU GPLv3, check the LICENSE file for details.
                     if (!modeResponse.ok) {
                         const modeError = await modeResponse.text();
                         console.error('Mode sync failed before restart:', modeError);
-                        alert('Could not save Mode before restart. Please try again.');
+                        alert(t('js.mode_save_failed', 'Could not save Mode before restart. Please try again.'));
                         return;
                     }
                 } catch (syncError) {
                     console.error('Mode sync request failed before restart:', syncError);
-                    alert('Could not save Mode before restart. Please check connection and try again.');
+                    alert(t('js.mode_save_failed_connection', 'Could not save Mode before restart. Please check connection and try again.'));
                     return;
                 }
             }
@@ -2571,10 +2658,10 @@ The project is licensed under GNU GPLv3, check the LICENSE file for details.
             
             button.disabled = true;
             button.className = 'apply-button applying';
-            button.textContent = 'Applying Changes...';
+            button.textContent = t('js.applying_changes', 'Applying Changes...');
             
             statusLight.className = 'status-light';
-            statusText.textContent = 'Applying changes and restarting service...';
+            statusText.textContent = t('js.applying_restart', 'Applying changes and restarting service...');
             
             try {
                 const response = await fetch('/api/service/apply-and-restart', {
@@ -2588,21 +2675,17 @@ The project is licensed under GNU GPLv3, check the LICENSE file for details.
                 }
                 
                 if (response.ok) {
-                    statusText.textContent = (data && data.message)
-                        ? data.message
-                        : 'Changes applied successfully - service restart requested...';
+                    statusText.textContent = apiText(data, 'message', t('js.apply_success', 'Changes applied successfully - service restart requested...'));
                     // Wait briefly for running service to apply new settings
                     setTimeout(() => {
                         location.reload();
                     }, 3000);
                 } else {
-                    statusText.textContent = (data && (data.error || data.message))
-                        ? (data.error || data.message)
-                        : 'Failed to apply changes - please try again';
+                    statusText.textContent = apiText(data, 'error', apiText(data, 'message', t('js.apply_failed', 'Failed to apply changes - please try again')));
                     resetApplyButton();
                 }
             } catch (error) {
-                statusText.textContent = 'Error applying changes - please try again';
+                statusText.textContent = t('js.apply_error', 'Error applying changes - please try again');
                 console.error('Apply and restart error:', error);
                 resetApplyButton();
             }
@@ -2611,7 +2694,7 @@ The project is licensed under GNU GPLv3, check the LICENSE file for details.
         function resetApplyButton() {
             const button = document.getElementById('applyRestartBtn');
             button.className = 'apply-button';
-            button.textContent = '🔄 Apply Changes & Restart Service';
+            button.textContent = t('apply.button', '🔄 Apply Changes & Restart Service');
             updatePendingChanges(); // Refresh status
         }
 
@@ -3083,14 +3166,14 @@ The project is licensed under GNU GPLv3, check the LICENSE file for details.
                     if (lastCheckSpan) lastCheckSpan.textContent = now;
 
                     if (data.status === 'update_available') {
-                        showMessage(`Update available: v${data.available_version}`, 'success');
+                        showMessage(apiText(data, 'message', `Update available: v${data.available_version}`), 'success');
                     } else {
-                        showMessage('Already up to date', 'info');
+                        showMessage(apiText(data, 'message', 'Already up to date'), 'info');
                     }
                     // Full UI refresh to pick up status/available_version from backend
                     updateUpdateStatus();
                 } else {
-                    showMessage(data.error || 'Failed to start update check', 'error');
+                    showMessage(apiText(data, 'error', apiText(data, 'message', 'Failed to start update check')), 'error');
                     hideUpdateProgress();
                 }
             })
@@ -3115,11 +3198,14 @@ The project is licensed under GNU GPLv3, check the LICENSE file for details.
             .then(response => response.json())
             .then(data => {
                 if (data.success) {
-                    showMessage(`Update application started. Backup ID: ${data.backup_id}`, 'success');
+                    const defaultMsg = data.backup_id
+                        ? `Update application started. Backup ID: ${data.backup_id}`
+                        : 'Update application started.';
+                    showMessage(apiText(data, 'message', defaultMsg), 'success');
                     showUpdateProgress('Update applying - system will restart...', 95);
                     startApplyStatusPolling();
                 } else {
-                    showMessage(data.error || 'Failed to apply update', 'error');
+                    showMessage(apiText(data, 'error', apiText(data, 'message', 'Failed to apply update')), 'error');
                     hideUpdateProgress();
                 }
             })

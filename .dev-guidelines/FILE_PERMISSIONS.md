@@ -158,8 +158,8 @@ When modifying file handling code:
 
 ## Related Documentation
 
-- `SMB_FILE_SHARING.md` — User-facing SMB setup and usage
-- `TROUBLESHOOTING.md` — User troubleshooting for permission issues
+- `docs/SMB_FILE_SHARING.md` — User-facing SMB setup and usage
+- `docs/TROUBLESHOOTING.md` — User troubleshooting for permission issues
 - Files implementing these rules:
   - `CamController/Publishers/FilePublisher.py` — publish() with atomic writes
   - `Settings/settings_manager.py` — save_user_settings() with fsync

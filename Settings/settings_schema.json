@@ -849,6 +849,46 @@
         },
         "web_editable": true,
         "level": "basic"
+      },
+      "slow_client_protection_enabled": {
+        "value": false,
+        "type": "bool",
+        "ui": {
+          "name": "Disconnect Slow Stream Clients",
+          "section": "Stream",
+          "description": "If enabled, clients with repeated stream write timeouts are disconnected",
+          "level": "advanced"
+        },
+        "web_editable": true,
+        "level": "advanced"
+      },
+      "slow_client_write_timeout_ms": {
+        "value": 1500,
+        "type": "int",
+        "min": 200,
+        "max": 10000,
+        "ui": {
+          "name": "Slow Client Write Timeout (ms)",
+          "section": "Stream",
+          "description": "Socket write timeout for each MJPEG frame when slow client protection is enabled",
+          "level": "advanced"
+        },
+        "web_editable": true,
+        "level": "advanced"
+      },
+      "slow_client_max_consecutive_timeouts": {
+        "value": 3,
+        "type": "int",
+        "min": 1,
+        "max": 20,
+        "ui": {
+          "name": "Slow Client Timeout Threshold",
+          "section": "Stream",
+          "description": "Disconnect client after this many consecutive stream write timeouts",
+          "level": "advanced"
+        },
+        "web_editable": true,
+        "level": "advanced"
       }
     },
     "Limits": {

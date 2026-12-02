@@ -1,0 +1,11 @@
+{
+  "sections": {
+    "System": "System",
+    "Updates": "Updates",
+    "Camera": "Camera",
+    "Stream": "Stream",
+    "Vision": "Vision",
+    "Storage": "Storage"
+  },
+  "fields": {}
+}

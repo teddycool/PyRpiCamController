@@ -32,11 +32,11 @@ Forbidden patterns (unless pre-existing in codebase):
 **Every code change must evaluate against documentation. If docs need updates, suggest them explicitly.**
 
 When changing any of these:
-- Feature behavior → Update USER_GUIDE.md (+ USER_GUIDE_SWE.md)
-- Installation steps → Update INSTALLATION.md
-- Error handling → Update TROUBLESHOOTING.md
+- Feature behavior → Update docs/USER_GUIDE.md (+ docs/USER_GUIDE_SWE.md)
+- Installation steps → Update docs/INSTALLATION.md
+- Error handling → Update docs/TROUBLESHOOTING.md
 - API/architecture → Update ARCHITECTURE.md
-- SMB/sharing → Update SMB_FILE_SHARING.md
+- SMB/sharing → Update docs/SMB_FILE_SHARING.md
 - Settings → Update UNIFIED_SETTINGS_GUIDE.md
 
 **Action:** Format suggestions as:
@@ -56,11 +56,11 @@ When changing any of these:
 If a `.md` file has a `_*_swe.md` sibling, translate changes to Swedish too.
 
 Current pairs:
-- `USER_GUIDE.md` ↔ `USER_GUIDE_SWE.md`
+- `docs/USER_GUIDE.md` ↔ `docs/USER_GUIDE_SWE.md`
 
 Future pairs (if created):
-- `INSTALLATION.md` ↔ `INSTALLATION_SWE.md`
-- `TROUBLESHOOTING.md` ↔ `TROUBLESHOOTING_SWE.md`
+- `docs/INSTALLATION.md` ↔ `INSTALLATION_SWE.md`
+- `docs/TROUBLESHOOTING.md` ↔ `TROUBLESHOOTING_SWE.md`
 
 **Action:** Use standardized Swedish terminology (see SWEDISH_TRANSLATIONS.md).
 **Action:** See `.dev-guidelines/SWEDISH_TRANSLATIONS.md`.
@@ -166,7 +166,7 @@ feat: add motion detection processor (with Swedish guide update + installer upda
 
 - Added MotionDetectionProcessor to vision.pipeline.processors
 - Integrated into ImageProcessor pipeline
-- Updated USER_GUIDE.md and USER_GUIDE_SWE.md with motion settings
+- Updated docs/USER_GUIDE.md and docs/USER_GUIDE_SWE.md with motion settings
 - Updated installer to create motion-events directory
 - See DESIGN_PATTERNS.md for Processor pattern
 
@@ -264,7 +264,7 @@ def process(self, image: bytes, metadata: Optional[Dict] = None) -> Tuple[bool, 
 - **Testing:** `tests/` (unit, integration)
 - **Installation:** `tools/` (install-all-optimized.py)
 - **System files:** `Services/` (systemd, samba config, scripts)
-- **Documentation:** `*.md` at project root (INSTALLATION.md, USER_GUIDE.md, etc.)
+- **Documentation:** `*.md` at project root (docs/INSTALLATION.md, docs/USER_GUIDE.md, etc.)
 - **Developer guidelines:** `.dev-guidelines/` (this directory)
 - **Packaging:** `build-scripts/`
 
@@ -290,8 +290,8 @@ These situations require human review; don't proceed without confirmation:
 - **CODE_QUALITY.md** — Testing and linting standards
 - **GIT_WORKFLOW.md** — Commits, versioning, releases
 - **ARCHITECTURE.md** — System architecture (public docs)
-- **INSTALLATION.md** — Setup instructions (public docs)
-- **USER_GUIDE.md** — End-user documentation (public docs)
+- **docs/INSTALLATION.md** — Setup instructions (public docs)
+- **docs/USER_GUIDE.md** — End-user documentation (public docs)
 
 ## Questions?
 

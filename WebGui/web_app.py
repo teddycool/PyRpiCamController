@@ -4,7 +4,7 @@
 
 __author__ = 'teddycool'
 
-from flask import Flask, render_template, request, redirect, jsonify, flash
+from flask import Flask, render_template, request, redirect, jsonify, flash, make_response
 import sys
 import os
 import json as json_module  # Use different name to avoid conflicts
@@ -15,12 +15,14 @@ import datetime
 import shutil
 import logging
 import threading
+import fcntl
 import re
 import statistics
 import importlib
 from typing import Any
 from logging.handlers import RotatingFileHandler
 from pathlib import Path
+from contextlib import contextmanager
 # Add parent directory to path to access Settings module
 from Settings.settings_manager import settings_manager
 
@@ -28,9 +30,19 @@ OTA_SHARED_DIR = Path('/home/pi/ota')
 OTA_COMMAND_DIR = OTA_SHARED_DIR / 'commands'
 OTA_WEB_BACKUP_DIR = OTA_SHARED_DIR / 'web_backups'
 OTA_CHANGELOG_FILE = OTA_SHARED_DIR / 'ota_changelog.txt'
+WEBGUI_DIR = Path(__file__).resolve().parent
+I18N_DIR = WEBGUI_DIR / 'i18n'
+I18N_DEFAULT_LANG = 'en'
+I18N_SUPPORTED_LANGS = {'en', 'sv'}
 WEB_LOG_DIR = Path('/home/pi/shared/logs')
 WEB_LOG_FILE = WEB_LOG_DIR / 'camcontroller_web.log'
 DEFAULT_METRICS_LOG_FILE = WEB_LOG_DIR / 'cam-metrics.log'
+RESTART_REQUEST_FILE = '/tmp/cam_reload_settings.txt'
+RESTART_REQUEST_LOCK_FILE = '/tmp/cam_reload_settings.lock'
+SERVICE_ACTION_LOCK_FILE = '/tmp/cam_service_action.lock'
+SERVICE_ACTION_METRICS_FILE = '/tmp/cam_service_action_metrics.json'
+SERVICE_ACTION_METRICS_LOCK_FILE = '/tmp/cam_service_action_metrics.lock'
+SERVICE_ACTION_METRICS_MAX_ACTIONS = 32
 FS_HEALTH_SOURCES = [
     WEB_LOG_DIR / 'cam.log',
     WEB_LOG_DIR / 'cam-metrics.log',
@@ -41,6 +53,255 @@ FS_HEALTH_SOURCES = [
 
 app = Flask(__name__)
 app.secret_key = 'your-secret-key-here'  # Change this to a random secret key
+
+SERVICE_ACTION_METRICS_LOCK = threading.Lock()
+SERVICE_ACTION_METRICS = {}
+_I18N_CACHE: dict[str, dict[str, Any]] = {}
+_SETTINGS_I18N_CACHE: dict[str, dict[str, Any]] = {}
+
+
+def _load_i18n_map(language: str) -> dict[str, Any]:
+    lang = language if language in I18N_SUPPORTED_LANGS else I18N_DEFAULT_LANG
+    if lang in _I18N_CACHE:
+        return _I18N_CACHE[lang]
+
+    file_path = I18N_DIR / f'{lang}.json'
+    fallback_path = I18N_DIR / f'{I18N_DEFAULT_LANG}.json'
+
+    loaded_data: dict[str, Any] = {}
+    try:
+        with file_path.open('r', encoding='utf-8') as handle:
+            parsed = json_module.load(handle)
+            if isinstance(parsed, dict):
+                loaded_data = parsed
+    except Exception:
+        loaded_data = {}
+
+    if not loaded_data and fallback_path.exists():
+        try:
+            with fallback_path.open('r', encoding='utf-8') as handle:
+                parsed = json_module.load(handle)
+                if isinstance(parsed, dict):
+                    loaded_data = parsed
+        except Exception:
+            loaded_data = {}
+
+    _I18N_CACHE[lang] = loaded_data
+    return loaded_data
+
+
+def _resolve_language() -> str:
+    query_lang = str(request.args.get('lang', '')).strip().lower()
+    if query_lang in I18N_SUPPORTED_LANGS:
+        return query_lang
+
+    cookie_lang = str(request.cookies.get('webgui_lang', '')).strip().lower()
+    if cookie_lang in I18N_SUPPORTED_LANGS:
+        return cookie_lang
+
+    return I18N_DEFAULT_LANG
+
+
+def _load_settings_i18n_map(language: str) -> dict[str, Any]:
+    lang = language if language in I18N_SUPPORTED_LANGS else I18N_DEFAULT_LANG
+    if lang in _SETTINGS_I18N_CACHE:
+        return _SETTINGS_I18N_CACHE[lang]
+
+    file_path = I18N_DIR / f'settings.{lang}.json'
+    fallback_path = I18N_DIR / f'settings.{I18N_DEFAULT_LANG}.json'
+
+    loaded_data: dict[str, Any] = {}
+    try:
+        with file_path.open('r', encoding='utf-8') as handle:
+            parsed = json_module.load(handle)
+            if isinstance(parsed, dict):
+                loaded_data = parsed
+    except Exception:
+        loaded_data = {}
+
+    if not loaded_data and fallback_path.exists():
+        try:
+            with fallback_path.open('r', encoding='utf-8') as handle:
+                parsed = json_module.load(handle)
+                if isinstance(parsed, dict):
+                    loaded_data = parsed
+        except Exception:
+            loaded_data = {}
+
+    _SETTINGS_I18N_CACHE[lang] = loaded_data
+    return loaded_data
+
+
+def _localize_ui_schema(ui_schema: dict[str, dict[str, Any]], language: str) -> dict[str, dict[str, Any]]:
+    localized = {}
+    settings_i18n = _load_settings_i18n_map(language)
+    field_overrides = settings_i18n.get('fields', {}) if isinstance(settings_i18n, dict) else {}
+    section_overrides = settings_i18n.get('sections', {}) if isinstance(settings_i18n, dict) else {}
+
+    for field_path, schema_info in ui_schema.items():
+        info = dict(schema_info)
+
+        override = field_overrides.get(field_path, {}) if isinstance(field_overrides, dict) else {}
+        if isinstance(override, dict):
+            for key in ('name', 'description', 'section'):
+                value = override.get(key)
+                if isinstance(value, str) and value.strip():
+                    info[key] = value
+
+        section_name = info.get('section')
+        if isinstance(section_name, str) and isinstance(section_overrides, dict):
+            mapped_section = section_overrides.get(section_name)
+            if isinstance(mapped_section, str) and mapped_section.strip():
+                info['section'] = mapped_section
+
+        localized[field_path] = info
+
+    return localized
+
+
+def _record_service_action_metric(action_name: str, outcome: str, duration_ms: float):
+    """Track lightweight request outcome and latency metrics for service actions."""
+    duration_ms = max(0.0, float(duration_ms))
+    with SERVICE_ACTION_METRICS_LOCK:
+        metrics_data = dict(SERVICE_ACTION_METRICS)
+
+        lock_fd = None
+        try:
+            lock_fd = os.open(SERVICE_ACTION_METRICS_LOCK_FILE, os.O_RDWR | os.O_CREAT, 0o644)
+            fcntl.flock(lock_fd, fcntl.LOCK_EX)
+
+            if os.path.exists(SERVICE_ACTION_METRICS_FILE):
+                try:
+                    with open(SERVICE_ACTION_METRICS_FILE, 'r', encoding='utf-8') as handle:
+                        file_data = json_module.load(handle)
+                    if isinstance(file_data, dict):
+                        metrics_data.update(file_data)
+                except Exception:
+                    pass
+
+            metrics = metrics_data.setdefault(action_name, {
+                'requests': 0,
+                'success': 0,
+                'busy': 0,
+                'error': 0,
+                'coalesced': 0,
+                'last_duration_ms': 0.0,
+                'max_duration_ms': 0.0,
+                'total_duration_ms': 0.0,
+                'last_updated_ts': 0.0,
+            })
+
+            metrics['requests'] += 1
+            if outcome == 'coalesced':
+                metrics['coalesced'] += 1
+                metrics['success'] += 1
+            elif outcome in ('success', 'busy', 'error'):
+                metrics[outcome] += 1
+            else:
+                metrics['error'] += 1
+
+            metrics['last_duration_ms'] = round(duration_ms, 2)
+            metrics['max_duration_ms'] = round(max(metrics['max_duration_ms'], duration_ms), 2)
+            metrics['total_duration_ms'] = round(metrics['total_duration_ms'] + duration_ms, 2)
+            metrics['last_updated_ts'] = round(time.time(), 3)
+
+            if len(metrics_data) > SERVICE_ACTION_METRICS_MAX_ACTIONS:
+                ordered = sorted(
+                    metrics_data.items(),
+                    key=lambda item: float(item[1].get('last_updated_ts', 0.0)) if isinstance(item[1], dict) else 0.0,
+                )
+                overflow = len(metrics_data) - SERVICE_ACTION_METRICS_MAX_ACTIONS
+                for action_to_remove, _ in ordered[:overflow]:
+                    metrics_data.pop(action_to_remove, None)
+
+            temp_path = SERVICE_ACTION_METRICS_FILE + '.tmp'
+            with open(temp_path, 'w', encoding='utf-8') as handle:
+                json_module.dump(metrics_data, handle)
+            os.replace(temp_path, SERVICE_ACTION_METRICS_FILE)
+
+            SERVICE_ACTION_METRICS.clear()
+            SERVICE_ACTION_METRICS.update(metrics_data)
+        finally:
+            if lock_fd is not None:
+                try:
+                    fcntl.flock(lock_fd, fcntl.LOCK_UN)
+                except Exception:
+                    pass
+                try:
+                    os.close(lock_fd)
+                except Exception:
+                    pass
+
+
+def _get_service_action_metrics_snapshot() -> dict[str, dict[str, float | int]]:
+    """Return a stable snapshot of current service action metrics."""
+    with SERVICE_ACTION_METRICS_LOCK:
+        snapshot = {
+            action: dict(values)
+            for action, values in SERVICE_ACTION_METRICS.items()
+        }
+
+        lock_fd = None
+        try:
+            lock_fd = os.open(SERVICE_ACTION_METRICS_LOCK_FILE, os.O_RDWR | os.O_CREAT, 0o644)
+            fcntl.flock(lock_fd, fcntl.LOCK_SH)
+            if os.path.exists(SERVICE_ACTION_METRICS_FILE):
+                try:
+                    with open(SERVICE_ACTION_METRICS_FILE, 'r', encoding='utf-8') as handle:
+                        file_data = json_module.load(handle)
+                    if isinstance(file_data, dict):
+                        snapshot = {
+                            action: dict(values)
+                            for action, values in file_data.items()
+                            if isinstance(values, dict)
+                        }
+                except Exception:
+                    pass
+        finally:
+            if lock_fd is not None:
+                try:
+                    fcntl.flock(lock_fd, fcntl.LOCK_UN)
+                except Exception:
+                    pass
+                try:
+                    os.close(lock_fd)
+                except Exception:
+                    pass
+
+    for values in snapshot.values():
+        requests = int(values.get('requests', 0))
+        total_duration = float(values.get('total_duration_ms', 0.0))
+        values['avg_duration_ms'] = round(total_duration / requests, 2) if requests > 0 else 0.0
+
+    return snapshot
+
+
+def _reset_service_action_metrics() -> None:
+    """Clear in-memory and shared-file service action telemetry."""
+    with SERVICE_ACTION_METRICS_LOCK:
+        lock_fd = None
+        try:
+            lock_fd = os.open(SERVICE_ACTION_METRICS_LOCK_FILE, os.O_RDWR | os.O_CREAT, 0o644)
+            fcntl.flock(lock_fd, fcntl.LOCK_EX)
+
+            SERVICE_ACTION_METRICS.clear()
+
+            for path in (SERVICE_ACTION_METRICS_FILE, SERVICE_ACTION_METRICS_FILE + '.tmp'):
+                try:
+                    if os.path.exists(path):
+                        os.remove(path)
+                except Exception:
+                    pass
+        finally:
+            if lock_fd is not None:
+                try:
+                    fcntl.flock(lock_fd, fcntl.LOCK_UN)
+                except Exception:
+                    pass
+                try:
+                    os.close(lock_fd)
+                except Exception:
+                    pass
 
 
 def _setup_web_logger():
@@ -98,6 +359,76 @@ def _schedule_privileged_command(command_args, delay_seconds: float = 1.5):
     timer = threading.Timer(delay_seconds, _execute_command)
     timer.daemon = True
     timer.start()
+
+
+@contextmanager
+def _service_action_lock_context(action_name: str, timeout_seconds: float = 2.0):
+    """Serialize service-control actions across concurrent web requests."""
+    lock_fd = None
+    start = time.time()
+    lock_path = SERVICE_ACTION_LOCK_FILE
+
+    try:
+        lock_fd = os.open(lock_path, os.O_RDWR | os.O_CREAT, 0o644)
+        while True:
+            try:
+                fcntl.flock(lock_fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+                break
+            except BlockingIOError as exc:
+                if time.time() - start >= timeout_seconds:
+                    raise TimeoutError(f"Service action lock timeout for {action_name}") from exc
+                time.sleep(0.05)
+        yield
+    finally:
+        if lock_fd is not None:
+            try:
+                fcntl.flock(lock_fd, fcntl.LOCK_UN)
+            except Exception:
+                pass
+            try:
+                os.close(lock_fd)
+            except Exception:
+                pass
+
+
+@contextmanager
+def _restart_request_lock_context(exclusive: bool = False):
+    """Protect restart request file operations across web and main service processes."""
+    lock_fd = None
+    lock_mode = fcntl.LOCK_EX if exclusive else fcntl.LOCK_SH
+
+    try:
+        lock_fd = os.open(RESTART_REQUEST_LOCK_FILE, os.O_RDONLY | os.O_CREAT, 0o644)
+        fcntl.flock(lock_fd, lock_mode)
+        yield
+    finally:
+        if lock_fd is not None:
+            try:
+                fcntl.flock(lock_fd, fcntl.LOCK_UN)
+            except Exception:
+                pass
+            try:
+                os.close(lock_fd)
+            except Exception:
+                pass
+
+
+def _is_restart_request_pending() -> bool:
+    """Return True if a restart request file currently exists."""
+    with _restart_request_lock_context(exclusive=False):
+        return os.path.exists(RESTART_REQUEST_FILE)
+
+
+def _write_restart_request(request_type: str) -> None:
+    """Persist restart request atomically for consumption by MainLoop."""
+    with _restart_request_lock_context(exclusive=True):
+        temp_path = RESTART_REQUEST_FILE + '.tmp'
+        with open(temp_path, 'w', encoding='utf-8') as handle:
+            handle.write(request_type)
+            handle.write('\n')
+            handle.flush()
+            os.fsync(handle.fileno())
+        os.replace(temp_path, RESTART_REQUEST_FILE)
 
 
 def _is_camera_service_active() -> bool:
@@ -878,11 +1209,13 @@ def index():
     level = request.args.get('level', 'status')  # Default to status overview
     if level not in {'status', 'basic', 'advanced', 'metrics', 'docs'}:
         level = 'status'
+    language = _resolve_language()
     hostname = socket.gethostname()
     settings_manager.load_user_settings()
     
     # Display form
     ui_schema = settings_manager.get_web_editable_schema()
+    ui_schema = _localize_ui_schema(ui_schema, language)
     
     # Filter by level and group by section
     grouped_by_section = {}
@@ -908,13 +1241,22 @@ def index():
 
     filtered_schema = _order_grouped_sections(grouped_by_section)
     
-    return render_template(
+    response = make_response(render_template(
         "settings_form.html",
         grouped_schema=filtered_schema,
         current_values=current_values,
         current_level=level,
         hostname=hostname,
-    )
+        current_lang=language,
+        supported_langs=sorted(I18N_SUPPORTED_LANGS),
+        i18n=_load_i18n_map(language),
+    ))
+
+    requested_lang = str(request.args.get('lang', '')).strip().lower()
+    if requested_lang in I18N_SUPPORTED_LANGS:
+        response.set_cookie('webgui_lang', requested_lang, max_age=31536000, samesite='Lax')
+
+    return response
 
 def convert_form_value(raw_value, schema_info):
     """Convert form string value to appropriate Python type."""
@@ -1150,6 +1492,8 @@ def update_settings():
             # Format: {Mode: "Photo", LogLevel: "DEBUG", ...}
             fields_to_update = data
         
+        pending_bulk_changes = {}
+
         for field, value in fields_to_update.items():
             
             if field not in ui_schema:
@@ -1161,8 +1505,8 @@ def update_settings():
             
             # Convert value based on type
             converted_value = convert_form_value(value, schema_info)
-            # Save the setting
-            settings_manager.set(field, converted_value, save=True)
+            # Stage each setting in-memory; persist once after loop.
+            settings_manager.set(field, converted_value, save=False)
 
             WEB_LOGGER.info(
                 "Setting changed via bulk endpoint field=%s value=%s",
@@ -1170,14 +1514,17 @@ def update_settings():
                 _format_setting_value_for_log(field, converted_value, schema_info),
             )
             
-            # Track this change for restart notification
-            track_setting_change(field, converted_value)
+            pending_bulk_changes[field] = converted_value
             
             updated_fields.append({
                 'field': field,
                 'value': converted_value
             })
         
+        if updated_fields:
+            settings_manager.save_user_settings()
+            track_setting_changes_bulk(pending_bulk_changes)
+
         return jsonify({
             'success': True, 
             'message': f'Updated {len(updated_fields)} setting(s)',
@@ -1249,33 +1596,85 @@ def update_setting():
 
 # Persistent pending changes tracking
 PENDING_CHANGES_FILE = "/tmp/webgui_pending_changes.json"
+PENDING_CHANGES_LOCK_FILE = "/tmp/webgui_pending_changes.lock"
+
+
+@contextmanager
+def _pending_changes_lock_context(exclusive: bool = False):
+    """Protect pending-changes file access across web workers."""
+    lock_fd = None
+    lock_mode = fcntl.LOCK_EX if exclusive else fcntl.LOCK_SH
+    try:
+        lock_fd = os.open(PENDING_CHANGES_LOCK_FILE, os.O_RDWR | os.O_CREAT, 0o644)
+        fcntl.flock(lock_fd, lock_mode)
+        yield
+    finally:
+        if lock_fd is not None:
+            try:
+                fcntl.flock(lock_fd, fcntl.LOCK_UN)
+            except Exception:
+                pass
+            try:
+                os.close(lock_fd)
+            except Exception:
+                pass
+
+
+def _read_pending_changes_unlocked() -> dict:
+    """Read pending changes from disk while caller holds the pending lock."""
+    if not os.path.exists(PENDING_CHANGES_FILE):
+        return {}
+
+    try:
+        with open(PENDING_CHANGES_FILE, 'r', encoding='utf-8') as handle:
+            payload = json_module.load(handle)
+        return payload if isinstance(payload, dict) else {}
+    except (json_module.JSONDecodeError, OSError, TypeError):
+        return {}
+
+
+def _write_pending_changes_unlocked(changes: dict):
+    """Write pending changes atomically while caller holds exclusive pending lock."""
+    temp_path = PENDING_CHANGES_FILE + '.tmp'
+    with open(temp_path, 'w', encoding='utf-8') as handle:
+        json_module.dump(changes, handle)
+    os.replace(temp_path, PENDING_CHANGES_FILE)
 
 def load_pending_changes():
     """Load pending changes from file"""
-    try:
-        if os.path.exists(PENDING_CHANGES_FILE):
-            with open(PENDING_CHANGES_FILE, 'r') as f:
-                return json_module.load(f)
-    except:
-        pass
-    return {}
+    with _pending_changes_lock_context(exclusive=False):
+        return _read_pending_changes_unlocked()
 
 def save_pending_changes_to_file(changes):
     """Save pending changes to file"""
     try:
-        with open(PENDING_CHANGES_FILE, 'w') as f:
-            json_module.dump(changes, f)
+        with _pending_changes_lock_context(exclusive=True):
+            _write_pending_changes_unlocked(changes)
     except Exception as e:
         print(f"Error saving pending changes: {e}")
 
 def track_setting_change(field, value):
     """Track a setting change for restart notification"""
-    pending_changes = load_pending_changes()
-    pending_changes[field] = {
-        'value': value,
-        'timestamp': time.time()
-    }
-    save_pending_changes_to_file(pending_changes)
+    track_setting_changes_bulk({field: value})
+
+
+def track_setting_changes_bulk(changes: dict):
+    """Track multiple setting changes with one atomic write."""
+    if not changes:
+        return
+
+    try:
+        with _pending_changes_lock_context(exclusive=True):
+            pending_changes = _read_pending_changes_unlocked()
+            ts = time.time()
+            for field, value in changes.items():
+                pending_changes[field] = {
+                    'value': value,
+                    'timestamp': ts
+                }
+            _write_pending_changes_unlocked(pending_changes)
+    except Exception as e:
+        print(f"Error tracking pending changes: {e}")
 
 def get_pending_changes():
     """Get list of pending changes"""
@@ -1288,8 +1687,12 @@ def get_pending_changes():
 def clear_pending_changes():
     """Clear pending changes after restart"""
     try:
-        if os.path.exists(PENDING_CHANGES_FILE):
-            os.remove(PENDING_CHANGES_FILE)
+        with _pending_changes_lock_context(exclusive=True):
+            if os.path.exists(PENDING_CHANGES_FILE):
+                os.remove(PENDING_CHANGES_FILE)
+            temp_path = PENDING_CHANGES_FILE + '.tmp'
+            if os.path.exists(temp_path):
+                os.remove(temp_path)
     except Exception as e:
         print(f"Error clearing pending changes: {e}")
 
@@ -1303,66 +1706,148 @@ def get_pending_settings():
 @app.route("/api/service/apply-and-restart", methods=["POST"])
 def apply_and_restart():
     """Apply all changes and restart the camera service"""
+    action_name = 'apply-and-restart'
+    started_at = time.perf_counter()
+    outcome = 'error'
     try:
-        changes = get_pending_changes()
-        
-        if changes['count'] == 0:
+        with _service_action_lock_context('apply-and-restart', timeout_seconds=2.0):
+            changes = get_pending_changes()
+
+            if changes['count'] == 0:
+                if _is_restart_request_pending():
+                    outcome = 'coalesced'
+                    return jsonify({
+                        'success': True,
+                        'message': 'Restart already requested and pending',
+                        'message_key': 'api.service.restart_pending',
+                        'action': 'restart',
+                        'coalesced': True,
+                        'changes_applied': {}
+                    })
+                outcome = 'success'
+                return jsonify({
+                    'success': True,
+                    'message': 'No pending changes to apply',
+                    'message_key': 'api.service.no_pending_changes',
+                    'action': 'none'
+                })
+
+            # Refresh in-memory view from disk before requesting service restart.
+            # Pending changes are informational only and must not overwrite persisted settings.
+            settings_manager.load_user_settings()
+
+            # All setting changes are restart-only by policy.
+            if _is_restart_request_pending():
+                clear_pending_changes()
+                outcome = 'coalesced'
+                return jsonify({
+                    'success': True,
+                    'message': 'Restart already requested and pending',
+                    'message_key': 'api.service.restart_pending',
+                    'action': 'restart',
+                    'coalesced': True,
+                    'changes_applied': changes['changes']
+                })
+
+            _write_restart_request("restart_service")
+
+            restart_message = f'Applied {changes["count"]} changes and requested full service restart'
+
+            # Clear pending changes after successful persistence + reload request write.
+            clear_pending_changes()
+
+            outcome = 'success'
             return jsonify({
                 'success': True,
-                'message': 'No pending changes to apply',
-                'action': 'none'
+                'message': restart_message,
+                'message_key': 'api.service.applied_and_restart_requested',
+                'message_params': {
+                    'count': changes['count'],
+                },
+                'action': 'restart',
+                'changes_applied': changes['changes']
             })
-        
-        # Refresh in-memory view from disk before requesting service restart.
-        # Pending changes are informational only and must not overwrite persisted settings.
-        settings_manager.load_user_settings()
-
-        # All setting changes are restart-only by policy.
-        restart_file = "/tmp/cam_reload_settings.txt"
-        with open(restart_file, 'w') as f:
-            f.write("restart_service\n")
-
-        restart_message = f'Applied {changes["count"]} changes and requested full service restart'
-        
-        # Clear pending changes after successful persistence + reload request write.
-        clear_pending_changes()
-        
+    except TimeoutError:
+        outcome = 'busy'
         return jsonify({
-            'success': True,
-            'message': restart_message,
-            'action': 'restart',
-            'changes_applied': changes['changes']
-        })
+            'error': 'Another service action is already in progress',
+            'error_key': 'api.service.busy',
+        }), 409
     except Exception as e:
+        outcome = 'error'
         return jsonify({'error': str(e)}), 500
+    finally:
+        _record_service_action_metric(
+            action_name,
+            outcome,
+            (time.perf_counter() - started_at) * 1000.0,
+        )
 
 
 @app.route("/api/service/reboot-device", methods=["POST"])
 def reboot_device():
     """Reboot the camera device after sending the response."""
+    action_name = 'reboot-device'
+    started_at = time.perf_counter()
+    outcome = 'error'
     try:
-        _schedule_privileged_command(['sudo', '/bin/systemctl', 'reboot'])
+        with _service_action_lock_context('reboot-device', timeout_seconds=2.0):
+            _schedule_privileged_command(['sudo', '/bin/systemctl', 'reboot'])
+            outcome = 'success'
+            return jsonify({
+                'success': True,
+                'message': 'Reboot requested. The camera device will restart shortly.',
+                'message_key': 'api.service.reboot_requested',
+                'action': 'reboot'
+            })
+    except TimeoutError:
+        outcome = 'busy'
         return jsonify({
-            'success': True,
-            'message': 'Reboot requested. The camera device will restart shortly.',
-            'action': 'reboot'
-        })
+            'error': 'Another service action is already in progress',
+            'error_key': 'api.service.busy',
+        }), 409
     except Exception as e:
+        outcome = 'error'
         return jsonify({'error': str(e)}), 500
+    finally:
+        _record_service_action_metric(
+            action_name,
+            outcome,
+            (time.perf_counter() - started_at) * 1000.0,
+        )
 
 
 @app.route("/api/service/shutdown-device", methods=["POST"])
 def shutdown_device():
     """Power off the camera device after sending the response."""
+    action_name = 'shutdown-device'
+    started_at = time.perf_counter()
+    outcome = 'error'
     try:
-        _schedule_privileged_command(['sudo', '/bin/systemctl', 'poweroff'])
+        with _service_action_lock_context('shutdown-device', timeout_seconds=2.0):
+            _schedule_privileged_command(['sudo', '/bin/systemctl', 'poweroff'])
+            outcome = 'success'
+            return jsonify({
+                'success': True,
+                'message': 'Shutdown requested. After the camera powers off, unplug it and plug it back in to start it again.',
+                'message_key': 'api.service.shutdown_requested',
+                'action': 'shutdown'
+            })
+    except TimeoutError:
+        outcome = 'busy'
         return jsonify({
-            'success': True,
-            'message': 'Shutdown requested. After the camera powers off, unplug it and plug it back in to start it again.',
-            'action': 'shutdown'
-        })
+            'error': 'Another service action is already in progress',
+            'error_key': 'api.service.busy',
+        }), 409
     except Exception as e:
+        outcome = 'error'
         return jsonify({'error': str(e)}), 500
+    finally:
+        _record_service_action_metric(
+            action_name,
+            outcome,
+            (time.perf_counter() - started_at) * 1000.0,
+        )
 
 
 @app.route("/api/service/camera-service-state", methods=["GET"])
@@ -1383,46 +1868,67 @@ def camera_service_state():
 @app.route("/api/service/camera-service-toggle", methods=["POST"])
 def camera_service_toggle():
     """Pause/resume only the main camera service (camcontroller.service)."""
+    action_name = 'camera-service-toggle'
+    started_at = time.perf_counter()
+    outcome = 'error'
     try:
         payload = request.get_json(silent=True) or {}
         action = str(payload.get('action', '')).strip().lower()
 
         if action not in {'pause', 'play'}:
-            return jsonify({'error': 'Invalid action. Use pause or play.'}), 400
+            return jsonify({
+                'error': 'Invalid action. Use pause or play.',
+                'error_key': 'api.service.invalid_action',
+            }), 400
 
         systemctl_action = 'stop' if action == 'pause' else 'start'
         desired_active = action == 'play'
 
-        ok, stderr_text = _run_systemctl_for_camera(systemctl_action)
-        if not ok:
-            error_message = (
-                stderr_text
-                or 'systemctl command failed. Ensure sudo permissions allow this action.'
-            )
-            WEB_LOGGER.warning(
-                'Camera service toggle failed action=%s error=%s',
-                action,
-                error_message,
-            )
-            return jsonify({'error': error_message}), 500
+        with _service_action_lock_context(f'camera-service-toggle:{action}', timeout_seconds=2.0):
+            ok, stderr_text = _run_systemctl_for_camera(systemctl_action)
+            if not ok:
+                error_message = (
+                    stderr_text
+                    or 'systemctl command failed. Ensure sudo permissions allow this action.'
+                )
+                WEB_LOGGER.warning(
+                    'Camera service toggle failed action=%s error=%s',
+                    action,
+                    error_message,
+                )
+                return jsonify({
+                    'error': error_message,
+                    'error_key': 'api.service.systemctl_failed',
+                }), 500
 
-        # Let systemd settle briefly, then verify actual state.
-        time.sleep(1.0)
-        actual_active = _is_camera_service_active()
+            # Let systemd settle briefly, then verify actual state.
+            time.sleep(1.0)
+            actual_active = _is_camera_service_active()
 
-        if actual_active != desired_active:
-            mismatch_message = (
-                f'Camera service did not reach requested state ({action}). '
-                f'Current active={actual_active}. Another watchdog/service may be forcing it back.'
-            )
-            WEB_LOGGER.warning(mismatch_message)
-            return jsonify({'error': mismatch_message, 'active': actual_active}), 409
+            if actual_active != desired_active:
+                mismatch_message = (
+                    f'Camera service did not reach requested state ({action}). '
+                    f'Current active={actual_active}. Another watchdog/service may be forcing it back.'
+                )
+                WEB_LOGGER.warning(mismatch_message)
+                return jsonify({
+                    'error': mismatch_message,
+                    'error_key': 'api.service.state_mismatch',
+                    'error_params': {
+                        'action': action,
+                        'active': actual_active,
+                    },
+                    'active': actual_active,
+                }), 409
 
-        if action == 'pause':
-            message = 'Camera service stopped.'
-        else:
-            message = 'Camera service started.'
+            if action == 'pause':
+                message = 'Camera service stopped.'
+                message_key = 'api.service.stopped'
+            else:
+                message = 'Camera service started.'
+                message_key = 'api.service.started'
 
+        outcome = 'success'
         return jsonify({
             'success': True,
             'service': 'camcontroller.service',
@@ -1430,7 +1936,54 @@ def camera_service_toggle():
             'target_active': desired_active,
             'active': actual_active,
             'message': message,
+            'message_key': message_key,
         })
+    except TimeoutError:
+        outcome = 'busy'
+        return jsonify({
+            'error': 'Another service action is already in progress',
+            'error_key': 'api.service.busy',
+        }), 409
+    except Exception as e:
+        outcome = 'error'
+        return jsonify({'error': str(e)}), 500
+    finally:
+        _record_service_action_metric(
+            action_name,
+            outcome,
+            (time.perf_counter() - started_at) * 1000.0,
+        )
+
+
+@app.route('/api/service/action-metrics', methods=['GET'])
+def get_service_action_metrics():
+    """Return lightweight service action outcome/latency metrics."""
+    try:
+        return jsonify({
+            'success': True,
+            'metrics': _get_service_action_metrics_snapshot(),
+            'timestamp': time.time(),
+        })
+    except Exception as e:
+        return jsonify({'error': str(e)}), 500
+
+
+@app.route('/api/service/action-metrics/reset', methods=['POST'])
+def reset_service_action_metrics():
+    """Reset service action telemetry counters for controlled validation runs."""
+    try:
+        with _service_action_lock_context('action-metrics-reset', timeout_seconds=2.0):
+            _reset_service_action_metrics()
+            return jsonify({
+                'success': True,
+                'message': 'Service action metrics reset',
+                'message_key': 'api.service.metrics_reset',
+            })
+    except TimeoutError:
+        return jsonify({
+            'error': 'Another service action is already in progress',
+            'error_key': 'api.service.busy',
+        }), 409
     except Exception as e:
         return jsonify({'error': str(e)}), 500
 
@@ -1438,71 +1991,93 @@ def camera_service_toggle():
 @app.route("/api/tools/wb-calibrate", methods=["POST"])
 def calibrate_white_balance():
     """Calibrate manual WB gains using a white reference and restart service if needed."""
+    action_name = 'wb-calibrate'
+    started_at = time.perf_counter()
+    outcome = 'error'
     service_was_active = False
     service_stopped_for_calibration = False
     service_restarted = False
 
     try:
-        settings_manager.load_user_settings()
-        service_was_active = _is_camera_service_active()
+        with _service_action_lock_context('wb-calibrate', timeout_seconds=2.0):
+            settings_manager.load_user_settings()
+            service_was_active = _is_camera_service_active()
 
-        if service_was_active:
-            stop_ok, stop_err = _run_systemctl_for_camera('stop', timeout_seconds=30)
-            if not stop_ok:
-                stop_message = stop_err or 'Failed to stop camera service before calibration.'
-                return jsonify({'error': stop_message}), 500
+            if service_was_active:
+                stop_ok, stop_err = _run_systemctl_for_camera('stop', timeout_seconds=30)
+                if not stop_ok:
+                    stop_message = stop_err or 'Failed to stop camera service before calibration.'
+                    payload = {'error': stop_message}
+                    if not stop_err:
+                        payload['error_key'] = 'api.wb.stop_failed'
+                    return jsonify(payload), 500
 
-            time.sleep(1.0)
-            if _is_camera_service_active():
-                return jsonify({'error': 'Camera service is still running and blocks calibration.'}), 409
+                time.sleep(1.0)
+                if _is_camera_service_active():
+                    return jsonify({
+                        'error': 'Camera service is still running and blocks calibration.',
+                        'error_key': 'api.wb.still_running',
+                    }), 409
 
-            service_stopped_for_calibration = True
+                service_stopped_for_calibration = True
 
-        calibration = _capture_white_balance_gains_from_reference()
+            calibration = _capture_white_balance_gains_from_reference()
 
-        red_gain = calibration['red_gain']
-        blue_gain = calibration['blue_gain']
+            red_gain = calibration['red_gain']
+            blue_gain = calibration['blue_gain']
 
-        settings_manager.set('Cam.white_balance_red_gain', red_gain, save=True)
-        settings_manager.set('Cam.white_balance_blue_gain', blue_gain, save=True)
-        settings_manager.set('Cam.awb_enable', False, save=True)
-        settings_manager.set('Cam.white_balance_mode', 'auto', save=True)
+            settings_manager.set('Cam.white_balance_red_gain', red_gain, save=True)
+            settings_manager.set('Cam.white_balance_blue_gain', blue_gain, save=True)
+            settings_manager.set('Cam.awb_enable', False, save=True)
+            settings_manager.set('Cam.white_balance_mode', 'auto', save=True)
 
-        WEB_LOGGER.info(
-            'WB calibration completed red_gain=%s blue_gain=%s samples=%s luma=%s',
-            red_gain,
-            blue_gain,
-            calibration.get('sample_count'),
-            calibration.get('avg_luma'),
-        )
+            WEB_LOGGER.info(
+                'WB calibration completed red_gain=%s blue_gain=%s samples=%s luma=%s',
+                red_gain,
+                blue_gain,
+                calibration.get('sample_count'),
+                calibration.get('avg_luma'),
+            )
 
-        if service_was_active:
-            start_ok, start_err = _run_systemctl_for_camera('start', timeout_seconds=30)
-            if not start_ok:
-                start_message = start_err or 'Failed to restart camera service after calibration.'
-                raise RuntimeError(start_message)
+            if service_was_active:
+                start_ok, start_err = _run_systemctl_for_camera('start', timeout_seconds=30)
+                if not start_ok:
+                    start_message = start_err or 'Failed to restart camera service after calibration.'
+                    raise RuntimeError(start_message)
 
-            time.sleep(1.0)
-            if not _is_camera_service_active():
-                raise RuntimeError('Camera service restart did not reach active state after calibration.')
+                time.sleep(1.0)
+                if not _is_camera_service_active():
+                    raise RuntimeError('Camera service restart did not reach active state after calibration.')
 
-            service_restarted = True
+                service_restarted = True
 
-        clear_pending_changes()
+            clear_pending_changes()
 
-        restart_text = 'Camera service restarted and resumed previous mode.' if service_restarted else 'Camera service was not running, so no restart was needed.'
+            restart_text = 'Camera service restarted and resumed previous mode.' if service_restarted else 'Camera service was not running, so no restart was needed.'
 
+            outcome = 'success'
+            return jsonify({
+                'success': True,
+                'message': f'White balance calibrated. {restart_text}',
+                'message_key': 'api.wb.calibrated',
+                'message_params': {
+                    'service_restarted': service_restarted,
+                },
+                'white_balance_red_gain': red_gain,
+                'white_balance_blue_gain': blue_gain,
+                'awb_enable': False,
+                'service_was_active': service_was_active,
+                'service_restarted': service_restarted,
+                'calibration': calibration,
+            })
+    except TimeoutError:
+        outcome = 'busy'
         return jsonify({
-            'success': True,
-            'message': f'White balance calibrated. {restart_text}',
-            'white_balance_red_gain': red_gain,
-            'white_balance_blue_gain': blue_gain,
-            'awb_enable': False,
-            'service_was_active': service_was_active,
-            'service_restarted': service_restarted,
-            'calibration': calibration,
-        })
+            'error': 'Another service action is already in progress',
+            'error_key': 'api.service.busy',
+        }), 409
     except Exception as exc:
+        outcome = 'error'
         recovery_started = False
         recovery_error = None
 
@@ -1514,14 +2089,31 @@ def calibrate_white_balance():
         error_message = str(exc)
         if recovery_started:
             error_message = f'{error_message} Camera service was restarted as recovery.'
+            error_key = 'api.wb.recovery_restarted'
+            error_params = {}
         elif recovery_error:
             error_message = f'{error_message} Recovery start failed: {recovery_error}'
+            error_key = 'api.wb.recovery_failed'
+            error_params = {'recovery_error': recovery_error}
+        else:
+            error_key = None
+            error_params = {}
 
         WEB_LOGGER.exception('WB calibration failed')
-        return jsonify({
+        response_payload = {
             'error': error_message,
             'service_recovered': recovery_started,
-        }), 500
+        }
+        if error_key:
+            response_payload['error_key'] = error_key
+            response_payload['error_params'] = error_params
+        return jsonify(response_payload), 500
+    finally:
+        _record_service_action_metric(
+            action_name,
+            outcome,
+            (time.perf_counter() - started_at) * 1000.0,
+        )
 
 
 @app.route("/api/tools/fs-health", methods=["GET"])
@@ -1692,11 +2284,19 @@ def check_for_updates():
 
         if not enabled:
             _set_runtime_setting('OTA.update_status', 'idle')
-            return jsonify({'success': False, 'message': 'OTA updates are disabled', 'status': 'idle'})
+            return jsonify({
+                'success': False,
+                'message': 'OTA updates are disabled',
+                'message_key': 'api.updates.disabled',
+                'status': 'idle',
+            })
 
         if not server_url:
             _set_runtime_setting('OTA.update_status', 'error')
-            return jsonify({'error': 'OTA server URL not configured'}), 400
+            return jsonify({
+                'error': 'OTA server URL not configured',
+                'error_key': 'api.updates.server_url_missing',
+            }), 400
 
         # Get CPU serial for device identification
         cpu_id = 'unknown'
@@ -1736,6 +2336,10 @@ def check_for_updates():
             return jsonify({
                 'success': True,
                 'message': f'Update available: v{new_ver}',
+                'message_key': 'api.updates.available',
+                'message_params': {
+                    'version': new_ver,
+                },
                 'status': 'update_available',
                 'available_version': new_ver,
                 'current_version': current_version,
@@ -1747,6 +2351,7 @@ def check_for_updates():
             return jsonify({
                 'success': True,
                 'message': 'Already up to date',
+                'message_key': 'api.updates.up_to_date',
                 'status': 'up_to_date',
                 'current_version': current_version,
                 'last_check': now,
@@ -1754,7 +2359,10 @@ def check_for_updates():
 
     except Exception as e:
         _set_runtime_setting('OTA.update_status', 'error')
-        return jsonify({'error': f'Update check failed: {str(e)}'}), 500
+        return jsonify({
+            'error': f'Update check failed: {str(e)}',
+            'error_key': 'api.updates.check_failed',
+        }), 500
 
 
 @app.route("/api/updates/apply", methods=["POST"])
@@ -1775,7 +2383,14 @@ def apply_update():
         available_version = settings_manager.get('OTA.available_version', '')
         
         if not available_version or available_version == current_version:
-            return jsonify({'error': f'No update available to apply (current={current_version}, available={available_version})'}), 400
+            return jsonify({
+                'error': f'No update available to apply (current={current_version}, available={available_version})',
+                'error_key': 'api.updates.none_to_apply',
+                'error_params': {
+                    'current_version': current_version,
+                    'available_version': available_version,
+                },
+            }), 400
         
         # Update status to applying
         _set_runtime_setting('OTA.update_status', 'applying')
@@ -1790,6 +2405,11 @@ def apply_update():
         return jsonify({
             'success': True,
             'message': f'Update application initiated (v{current_version} → v{available_version})',
+            'message_key': 'api.updates.apply_initiated',
+            'message_params': {
+                'current_version': current_version,
+                'available_version': available_version,
+            },
             'backup_id': None,
             'status': 'applying'
         })
@@ -1798,7 +2418,10 @@ def apply_update():
         _set_runtime_setting('OTA.update_status', 'error')
         _set_runtime_setting('OTA.available_version', '')
         _set_runtime_setting('OTA.changelog', '')
-        return jsonify({'error': f'Failed to apply update: {str(e)}'}), 500
+        return jsonify({
+            'error': f'Failed to apply update: {str(e)}',
+            'error_key': 'api.updates.apply_failed',
+        }), 500
 
 
 @app.route("/api/updates/changelog")
@@ -1877,8 +2500,8 @@ def create_backup():
 
 # Allowed documentation files exposed through the Docs tab
 _DOCS_ALLOWLIST = {
-    'user_guide':      ('USER_GUIDE.md',      'User Guide'),
-    'release_notes':   ('RELEASE_NOTES.md',   'Release Notes'),
+    'user_guide':      ('docs/USER_GUIDE.md',      'User Guide'),
+    'release_notes':   ('docs/RELEASE_NOTES.md',   'Release Notes'),
 }
 
 _DOC_ASSET_EXTENSIONS = {'.png', '.jpg', '.jpeg', '.gif', '.svg', '.webp'}
@@ -1887,7 +2510,7 @@ _DOC_ASSET_EXTENSIONS = {'.png', '.jpg', '.jpeg', '.gif', '.svg', '.webp'}
 def get_doc(doc_id):
     """Serve a whitelisted Markdown documentation file as plain text.
 
-    Relative asset paths (e.g. _doc/foo.png) are rewritten to the
+    Relative asset paths (e.g. docs/assets/foo.png) are rewritten to the
     /api/doc-assets/ endpoint so images render correctly in the browser.
     """
     entry = _DOCS_ALLOWLIST.get(doc_id)
@@ -1899,8 +2522,8 @@ def get_doc(doc_id):
         return jsonify({'error': f'{filename} not found on device'}), 404
     import re as _re
     content = doc_path.read_text(encoding='utf-8')
-    # Rewrite relative _doc/ image references so they resolve via the asset route
-    content = _re.sub(r'(?<=[("\'])_doc/', '/api/doc-assets/', content)
+    # Rewrite relative docs/assets/ references so they resolve via the asset route
+    content = _re.sub(r'(?<=[("\'])docs/assets/', '/api/doc-assets/', content)
     response = app.response_class(response=content, mimetype='text/plain; charset=utf-8')
     response.headers['Cache-Control'] = 'no-store'
     return response
@@ -1908,8 +2531,8 @@ def get_doc(doc_id):
 
 @app.route("/api/doc-assets/<path:filename>")
 def get_doc_asset(filename):
-    """Serve image assets from the _doc/ directory (images only, no traversal)."""
-    asset_dir = Path(__file__).parent.parent / '_doc'
+    """Serve image assets from the docs/assets/ directory (images only, no traversal)."""
+    asset_dir = Path(__file__).parent.parent / 'docs' / 'assets'
     # Block path traversal
     try:
         target = (asset_dir / filename).resolve()

@@ -8,6 +8,7 @@ import os
 from unittest.mock import Mock, MagicMock, patch
 import subprocess
 import time
+import queue
 
 # Add project root to Python path
 project_root = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
@@ -182,6 +183,33 @@ class TestYouTubePublisher:
         queued_frame = publisher._publish_queue.get_nowait()
         assert isinstance(queued_frame, bytes)
 
+    def test_publish_queue_overflow_drops_oldest_only(self):
+        mock_process = MagicMock()
+        mock_process.poll.return_value = None
+
+        publisher = YouTubePublisher()
+        publisher.enabled = True
+        publisher._ffmpeg_process = mock_process
+        publisher._connection_active = True
+
+        publisher._publish_queue = queue.Queue(maxsize=2)
+        oldest = b'oldest'
+        middle = b'middle'
+        newest = b'newest'
+
+        assert publisher.publish(oldest) is True
+        assert publisher.publish(middle) is True
+
+        # Third publish overflows queue and should replace only one oldest frame.
+        assert publisher.publish(newest) is False
+
+        remaining = [publisher._publish_queue.get_nowait(), publisher._publish_queue.get_nowait()]
+        assert remaining == [middle, newest]
+
+        stats = publisher.get_stats()
+        assert stats["frame_dropped"] == 1
+        assert stats["last_error"] == "queue_overflow_drop_oldest_1"
+
     def test_exponential_backoff(self):
         publisher = YouTubePublisher()
         assert publisher._retry_count == 0
@@ -240,6 +268,43 @@ class TestYouTubePublisher:
         publisher.cleanup = MagicMock()
         publisher.dispose()
         publisher.cleanup.assert_called_once()
+
+    def test_cleanup_stops_ffmpeg_before_joining_worker(self):
+        publisher = YouTubePublisher()
+        publisher.enabled = True
+
+        stop_calls = []
+
+        def fake_stop_ffmpeg():
+            stop_calls.append("ffmpeg_stopped")
+
+        worker_thread = MagicMock()
+        worker_thread.is_alive.return_value = False
+
+        def join_side_effect(timeout=None):
+            assert stop_calls == ["ffmpeg_stopped"]
+
+        worker_thread.join.side_effect = join_side_effect
+
+        publisher._publish_thread = worker_thread
+        publisher._stop_ffmpeg_process = fake_stop_ffmpeg
+
+        publisher.cleanup()
+
+        worker_thread.join.assert_called_once()
+        assert publisher._publish_thread is None
+        assert publisher.enabled is False
+
+    def test_cleanup_skips_join_on_current_worker_thread(self):
+        publisher = YouTubePublisher()
+        current_thread = MagicMock()
+        publisher._publish_thread = current_thread
+        publisher._stop_ffmpeg_process = MagicMock()
+
+        with patch('Publishers.YouTubePublisher.threading.current_thread', return_value=current_thread):
+            publisher.cleanup()
+
+        current_thread.join.assert_not_called()
 
     def test_rtmps_host_normalisation(self):
         """rtmps.youtube.com host should be normalised to rtmp.youtube.com."""

@@ -7,6 +7,8 @@ This guide describes the settings system used by PyRpiCamController.
 - `Settings/settings_schema.json` — source of truth for defaults, types, ranges, and UI metadata
 - `Settings/user_settings.json` — user overrides persisted from UI/API
 - `Settings/settings_manager.py` — typed access, validation, and persistence
+- `WebGui/i18n/settings.en.json` — English UI labels/descriptions/section overrides
+- `WebGui/i18n/settings.sv.json` — Swedish UI labels/descriptions/section overrides
 
 ## How Values Resolve
 
@@ -35,6 +37,13 @@ This is a restart-only apply model.
 - Hardware settings are deployment-specific and infrequently changed.
 - Runtime settings are frequently tuned by operators.
 - Separation reduces accidental hardware misconfiguration.
+
+## Settings Localization
+
+- `settings_schema.json` remains the canonical source for setting paths, defaults, validation rules, and control types.
+- Localized labels/descriptions are applied in Web UI at render time from language files under `WebGui/i18n/`.
+- This keeps runtime settings behavior stable while allowing UI language changes without schema restructuring.
+- Use `tools/i18n_audit.py` to check localization coverage, and `tools/i18n_translation_tool.py` to scaffold new language files.
 
 ## Common Paths Used in Code
 

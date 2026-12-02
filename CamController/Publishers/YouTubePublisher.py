@@ -389,7 +389,7 @@ class YouTubePublisher(PublisherBase):
         self._publish_thread_stop = False
         self._publish_thread = threading.Thread(
             target=self._publish_worker,
-            daemon=False,
+            daemon=True,
             name="YouTubePublishWorker"
         )
         self._publish_thread.start()
@@ -402,6 +402,35 @@ class YouTubePublisher(PublisherBase):
             name="YouTubeFFmpegStderr"
         )
         self._stderr_reader_thread.start()
+
+    def _stop_ffmpeg_process(self, wait_timeout: float = 5.0):
+        """Stop FFmpeg process and release process handles."""
+        with self._lock:
+            process = self._ffmpeg_process
+            if process is None:
+                return
+
+            try:
+                if process.stdin:
+                    process.stdin.close()
+            except Exception as e:
+                logger.debug("Error closing FFmpeg stdin: %s", e)
+
+            try:
+                process.wait(timeout=wait_timeout)
+                logger.info("FFmpeg process terminated gracefully")
+            except subprocess.TimeoutExpired:
+                logger.warning("FFmpeg did not exit in time, killing...")
+                try:
+                    process.kill()
+                    process.wait(timeout=2)
+                except Exception as kill_err:
+                    logger.warning("Error force-killing FFmpeg process: %s", kill_err)
+            except Exception as e:
+                logger.warning("Error while waiting for FFmpeg process: %s", e)
+
+            self._ffmpeg_process = None
+            self._connection_active = False
 
     def _stderr_reader(self):
         """Continuously drain FFmpeg stderr and log it so warnings are visible."""
@@ -562,34 +591,30 @@ class YouTubePublisher(PublisherBase):
         frame_data = bytes(jpgimagedata) if isinstance(jpgimagedata, bytearray) else jpgimagedata
         
         # Try to queue frame without blocking the main thread.
-        # When the queue is full, drain ALL stale frames and send only the latest.
-        # Keeping old frames causes FFmpeg to receive a burst of backlogged content
-        # delivered too fast, which YouTube's ingest server interprets as network
-        # instability and triggers a quality downgrade.
+        # When the queue is full, drop only the oldest frame and enqueue the
+        # latest one. This keeps latency bounded while avoiding repeated
+        # full-queue drain storms that can starve downstream delivery.
         try:
             self._publish_queue.put(frame_data, block=False)
             return True
         except queue.Full:
-            # Drain stale frames, then enqueue the fresh one
-            drained = 0
-            while True:
-                try:
-                    self._publish_queue.get_nowait()
-                    drained += 1
-                except queue.Empty:
-                    break
+            # Queue is full: drop one stale (oldest) frame to make room.
             try:
+                self._publish_queue.get_nowait()
                 self._publish_queue.put(frame_data, block=False)
+                dropped = 1
             except queue.Full:
-                drained += 1  # Extremely unlikely; count it
+                dropped = 1  # Extremely unlikely race; treat as one dropped
+            except queue.Empty:
+                dropped = 0
             with self._stats_lock:
-                self._stats["frame_dropped"] += drained
+                self._stats["frame_dropped"] += dropped
                 self._stats["publish_errors"] += 1
-                self._stats["last_error"] = f"queue_drained_{drained}"
+                self._stats["last_error"] = f"queue_overflow_drop_oldest_{dropped}"
             logger.warning(
-                "YouTube publish queue backed up — drained %d stale frame(s). "
+                "YouTube publish queue backed up — dropped oldest frame(s): %d. "
                 "Check network or encoder throughput.",
-                drained,
+                dropped,
             )
             return False
         except Exception as e:
@@ -603,42 +628,34 @@ class YouTubePublisher(PublisherBase):
         """Stop FFmpeg, publish worker thread, and release all resources."""
         logger.info("YouTubePublisher cleanup...")
         try:
-            # Stop the publish worker thread first
+            # Stop the publish worker thread signal path first
+            self._publish_thread_stop = True
+            worker_thread = self._publish_thread
+
             if self._publish_thread is not None:
-                self._publish_thread_stop = True
                 if self._publish_queue is not None:
                     try:
                         self._publish_queue.put(None, block=False)  # Sentinel to wake up worker
                     except queue.Full:
-                        pass
+                        logger.debug("Publish queue full while stopping worker; proceeding")
+
+            # Stop FFmpeg before joining worker to unblock any pending stdin write.
+            self._stop_ffmpeg_process()
+
+            if worker_thread is not None and worker_thread is not threading.current_thread():
                 try:
-                    self._publish_thread.join(timeout=2)
-                    logger.info("Publish worker thread stopped")
+                    worker_thread.join(timeout=3)
+                    if worker_thread.is_alive():
+                        logger.warning("Publish worker thread did not exit within timeout")
+                    else:
+                        logger.info("Publish worker thread stopped")
                 except Exception as e:
                     logger.warning("Error stopping publish thread: %s", e)
-                self._publish_thread = None
-            
-            # Now stop FFmpeg
-            with self._lock:
-                if self._ffmpeg_process is not None:
-                    try:
-                        logger.info("Closing FFmpeg stdin and waiting for process to exit...")
-                        if self._ffmpeg_process.stdin:
-                            self._ffmpeg_process.stdin.close()
-                        self._ffmpeg_process.wait(timeout=5)
-                        logger.info("FFmpeg process terminated gracefully")
-                    except subprocess.TimeoutExpired:
-                        logger.warning("FFmpeg did not exit in time, killing...")
-                        try:
-                            self._ffmpeg_process.kill()
-                            self._ffmpeg_process.wait()
-                        except Exception:
-                            pass
-                    except Exception as e:
-                        logger.warning("Error closing FFmpeg: %s", e)
-                self._ffmpeg_process = None
-                self._connection_active = False
-                self.enabled = False
+
+            self._publish_thread = None
+            self._stderr_reader_thread = None
+            self._connection_active = False
+            self.enabled = False
         except Exception as e:
             logger.error("Error during YouTubePublisher cleanup: %s", e, exc_info=True)
 

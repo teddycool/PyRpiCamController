@@ -176,7 +176,7 @@ class CamBase:
 To add a new camera type:
 1. Create class inheriting from `CamBase`
 2. Add condition in `get_cam()` method
-3. Update `INSTALLATION.md` and `ARCHITECTURE.md` with camera option
+3. Update `docs/INSTALLATION.md` and `ARCHITECTURE.md` with camera option
 4. **Update `tools/install-all-optimized.py`** to set hardware config defaults
 
 ### 5. Pipeline/Processor Pattern
@@ -297,7 +297,7 @@ class MyHardwareDevice:
 - Accept GPIO/hardware interface in constructor, not as global
 - Implement graceful degradation (device doesn't break if GPIO unavailable)
 - Always include `try/except` around GPIO operations
-- Document hardware dependencies in INSTALLATION.md
+- Document hardware dependencies in docs/INSTALLATION.md
 
 ## Coding Style Conventions
 
@@ -476,7 +476,7 @@ def initialize(self, settings):
 
 Then update:
 - All callers in the codebase
-- `INSTALLATION.md` with migration notes
+- `docs/INSTALLATION.md` with migration notes
 - Commit message: "BREAKING: Changed settings format from X to Y"
 
 ### 4. Installation Script Must Be Updated

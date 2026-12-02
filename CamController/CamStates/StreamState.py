@@ -43,6 +43,20 @@ class StreamState(BaseState.BaseState):
         self._recorder_forward_errors = 0
         return
 
+    def _wake_stream_waiters(self):
+        """Wake forwarder threads blocked on stream output condition waits."""
+        try:
+            output = self._streaming_server.output if self._streaming_server else None
+            if output is None or not hasattr(output, "condition"):
+                return
+            condition = output.condition
+            if not hasattr(condition, "__enter__") or not hasattr(condition, "notify_all"):
+                return
+            with condition:
+                condition.notify_all()
+        except Exception as e:
+            logger.debug("Failed to wake stream waiters: %s", e)
+
     def initialize(self, settings):
         """Initialize streaming state with camera and server"""
         super().initialize(settings)
@@ -284,8 +298,11 @@ class StreamState(BaseState.BaseState):
     def _stop_youtube(self):
         """Stop the YouTube forwarder thread and clean up the publisher."""
         self._youtube_forward_running = False
+        self._wake_stream_waiters()
         if self._youtube_forward_thread and self._youtube_forward_thread.is_alive():
             self._youtube_forward_thread.join(timeout=2.0)
+            if self._youtube_forward_thread.is_alive():
+                logger.warning("YouTube forwarder thread did not exit within timeout")
         self._youtube_forward_thread = None
 
         if self._youtube_publisher:
@@ -301,8 +318,11 @@ class StreamState(BaseState.BaseState):
     def _stop_recorder(self):
         """Stop local recorder forwarder thread and clean up the publisher."""
         self._recorder_forward_running = False
+        self._wake_stream_waiters()
         if self._recorder_forward_thread and self._recorder_forward_thread.is_alive():
             self._recorder_forward_thread.join(timeout=2.0)
+            if self._recorder_forward_thread.is_alive():
+                logger.warning("Recorder forwarder thread did not exit within timeout")
         self._recorder_forward_thread = None
 
         if self._recorder_publisher:

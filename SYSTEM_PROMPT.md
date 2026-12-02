@@ -85,7 +85,7 @@ Example:
 feat: add motion detection processor (+ Swedish guide + installer)
 
 - Added MotionDetectionProcessor to pipeline
-- Updated USER_GUIDE.md and USER_GUIDE_SWE.md
+- Updated docs/USER_GUIDE.md and docs/USER_GUIDE_SWE.md
 - Updated installer for motion-events directory
 - See DESIGN_PATTERNS.md for Processor pattern
 
@@ -116,9 +116,9 @@ Before committing, verify:
 | `pyproject.toml` | Project config + tool settings |
 | `.vscode/extensions.json` | Recommended VS Code extensions |
 | `ARCHITECTURE.md` | Technical architecture (public) |
-| `INSTALLATION.md` | Setup guide (public) |
-| `USER_GUIDE.md` | End-user guide (public) |
-| `USER_GUIDE_SWE.md` | Swedish end-user guide (public) |
+| `docs/INSTALLATION.md` | Setup guide (public) |
+| `docs/USER_GUIDE.md` | End-user guide (public) |
+| `docs/USER_GUIDE_SWE.md` | Swedish end-user guide (public) |
 | `tools/install-all-optimized.py` | Installation script (UPDATE THIS!) |
 | `Settings/settings_schema.json` | Settings definition (golden source) |
 

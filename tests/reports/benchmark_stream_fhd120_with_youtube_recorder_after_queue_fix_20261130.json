@@ -1,0 +1,183 @@
+{
+  "disk": {
+    "free_bytes": 108134273024
+  },
+  "load_1m": 2.04248046875,
+  "processes": [
+    "  12598       0 66.6  0.2 10432  18032 S    python3 -",
+    "  12359     131 56.3  8.9 371328 2911648 SLsl /usr/bin/python3 /home/pi/PyRpiCamController/CamController/Main.py",
+    "  12378     129 52.6  4.7 197072 905904 SLsl ffmpeg -hide_banner -loglevel warning -use_wallclock_as_timestamps 1 -f mjpeg -thread_queue_size 16 -i pipe:0 -f lavfi -thread_queue_size 16 -i anullsrc=channel_layout=stereo:sample_rate=44100 -vf scale=in_range=full:out_range=tv,format=yuv420p -c:v libx264 -pix_fmt yuv420p -color_range tv -profile:v main -level 5.1 -r 10 -fps_mode cfr -g 20 -keyint_min 10 -sc_threshold 0 -b:v 2500k -maxrate 2500k -bufsize 5000k -preset ultrafast -c:a aac -b:a 96k -f flv rtmps://a.rtmp.youtube.com/live2/7xsg-bp77-w4ac-safu-5r7v",
+    "    315    6178  9.2  0.0     0      0 S    [w1_bus_master1]",
+    "  12589       0  5.0  0.2 10912  20016 Ss   sshd: pi [priv]",
+    "  12382     129  1.6  2.2 95120 484208 SLsl ffmpeg -hide_banner -loglevel warning -use_wallclock_as_timestamps 1 -f mjpeg -thread_queue_size 16 -i pipe:0 -an -c:v copy -f segment -segment_time 300 -reset_timestamps 1 -strftime 1 -segment_format matroska /home/pi/shared/recordings/stream_%Y%m%d_%H%M%S.mkv",
+    "  12439     123  0.8  0.2 10224  24768 S    curl -sS http://127.0.0.1:8554/stream.mjpg -o /tmp/real_pi_stream.mjpeg",
+    "      1    6184  0.0  0.3 12864 169472 Ss   /sbin/init",
+    "   5454    4127  0.0  1.0 43312  54656 S    /usr/bin/python3 /usr/bin/gunicorn -w 2 -b 0.0.0.0:80 --access-logfile - --error-logfile - --capture-output --log-level info web_app:app",
+    "   5453    4127  0.0  1.1 46880  58240 S    /usr/bin/python3 /usr/bin/gunicorn -w 2 -b 0.0.0.0:80 --access-logfile - --error-logfile - --capture-output --log-level info web_app:app",
+    "    309    6178  0.0  0.3 14496  42352 Ss   /lib/systemd/systemd-journald",
+    "    687    6176  0.0  0.1  4704   9040 Ss   /usr/bin/dbus-daemon --system --address=systemd: --nofork --nopidfile --systemd-activation --syslog-only"
+  ],
+  "runtime_status": {
+    "awb_enable": false,
+    "awb_mode": "auto",
+    "awb_mode_display": "manual (1.46/2.95)",
+    "cpu_temperature": 57.1,
+    "ds18b20_available": false,
+    "ds18b20_temperature": null,
+    "recorder": {
+      "enabled": true,
+      "forwarder": {
+        "forward_errors": 0,
+        "forwarder_running": true,
+        "frames_seen": 2487,
+        "frames_sent": 2487
+      },
+      "publisher": {
+        "enabled": true,
+        "frames_dropped": 0,
+        "frames_written": 2487,
+        "last_error": null,
+        "last_write_ms": 0.1,
+        "location": "/home/pi/shared/recordings",
+        "max_segments": 20,
+        "max_write_ms": 52.53,
+        "process_pid": 12382,
+        "publish_attempts": 2487,
+        "runtime_seconds": 128.9,
+        "segment_seconds": 300,
+        "segments_deleted": 0,
+        "write_errors": 0
+      },
+      "running": true
+    },
+    "timestamp": 1796022859.0444,
+    "youtube": {
+      "enabled": true,
+      "forwarder": {
+        "forward_errors": 0,
+        "forwarder_running": true,
+        "frame_interval": 0.1,
+        "frame_interval_with_clients": 0.1,
+        "frames_seen": 2487,
+        "frames_sent": 2487,
+        "frames_skipped": 0
+      },
+      "frame_interval": 0.1,
+      "frame_interval_with_clients": 0.1,
+      "publisher": {
+        "attempt_fps": 19.29,
+        "avg_publish_ms": 0.34,
+        "connection_active": true,
+        "drop_rate_percent": 0.0,
+        "enabled": true,
+        "frame_attempts": 2487,
+        "frame_dropped": 0,
+        "frame_published": 2487,
+        "last_error": null,
+        "last_frame_bytes": 108837,
+        "last_publish_ms": 0.35,
+        "last_success_age_s": 0.0,
+        "max_publish_ms": 6.71,
+        "process_pid": 12378,
+        "publish_errors": 0,
+        "published_fps": 19.29,
+        "retry_count": 0,
+        "retry_delay_s": 5.0,
+        "runtime_seconds": 128.9
+      },
+      "running": true
+    }
+  },
+  "stream_file_size_bytes": 265625600,
+  "stream_status": {
+    "actual_fps": 20.0,
+    "awb_enable": false,
+    "awb_mode": "auto",
+    "awb_mode_display": "manual (1.46/2.95)",
+    "cpu_cores": 4,
+    "cpu_load_1min": 2.04,
+    "cpu_load_percent": 51.1,
+    "cpu_temperature": 57.1,
+    "disk_free_bytes": 108132360192,
+    "disk_path": "/home/pi/shared/images/",
+    "disk_total_bytes": 120534417408,
+    "ds18b20_available": false,
+    "ds18b20_temperature": null,
+    "framerate": 20,
+    "port": 8554,
+    "recorder": {
+      "enabled": true,
+      "forwarder": {
+        "forward_errors": 0,
+        "forwarder_running": true,
+        "frames_seen": 2497,
+        "frames_sent": 2497
+      },
+      "publisher": {
+        "enabled": true,
+        "frames_dropped": 0,
+        "frames_written": 2497,
+        "last_error": null,
+        "last_write_ms": 0.04,
+        "location": "/home/pi/shared/recordings",
+        "max_segments": 20,
+        "max_write_ms": 52.53,
+        "process_pid": 12382,
+        "publish_attempts": 2497,
+        "runtime_seconds": 129.4,
+        "segment_seconds": 300,
+        "segments_deleted": 0,
+        "write_errors": 0
+      },
+      "running": true
+    },
+    "resolution": [
+      1920,
+      1080
+    ],
+    "running": true,
+    "stream_capture_mode": "active",
+    "stream_clients": 1,
+    "stream_idling": false,
+    "temperature_timestamp": 1796022859.5585515,
+    "url": "http://ba4bb76f.local:8554",
+    "youtube": {
+      "enabled": true,
+      "forwarder": {
+        "forward_errors": 0,
+        "forwarder_running": true,
+        "frame_interval": 0.1,
+        "frame_interval_with_clients": 0.1,
+        "frames_seen": 2497,
+        "frames_sent": 2497,
+        "frames_skipped": 0
+      },
+      "frame_interval": 0.1,
+      "frame_interval_with_clients": 0.1,
+      "publisher": {
+        "attempt_fps": 19.29,
+        "avg_publish_ms": 0.34,
+        "connection_active": true,
+        "drop_rate_percent": 0.0,
+        "enabled": true,
+        "frame_attempts": 2497,
+        "frame_dropped": 0,
+        "frame_published": 2497,
+        "last_error": null,
+        "last_frame_bytes": 107880,
+        "last_publish_ms": 0.54,
+        "last_success_age_s": 0.0,
+        "max_publish_ms": 6.71,
+        "process_pid": 12378,
+        "publish_errors": 0,
+        "published_fps": 19.29,
+        "retry_count": 0,
+        "retry_delay_s": 5.0,
+        "runtime_seconds": 129.4
+      },
+      "running": true
+    }
+  },
+  "thermal_milli_c": 56200,
+  "timestamp": 1796022859.1651573
+}
