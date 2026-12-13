@@ -30,7 +30,10 @@ This is a restart-only apply model.
   - Camera type
   - GPIO pin assignments
   - Board-specific fixed wiring choices
+  - DS18B20 note: `ds18b20pin` is a reference value; active 1-wire pin is set at boot by `dtoverlay=w1-gpio,gpiopin=...`
 - Web-editable settings: schema-defined fields exposed in UI/API
+
+Changing only `hwconfig.py` does not switch the active DS18B20 pin. Update boot overlay and reboot.
 
 ## Why Separation Exists
 

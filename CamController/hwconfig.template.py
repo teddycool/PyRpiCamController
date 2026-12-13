@@ -19,6 +19,6 @@ hwconfig1 = {
         "lightcontrolgpio": {{LIGHT_GPIO}},
         "displaycontrolgpio": {{DISPLAY_GPIO}},
         "displaysize": {{DISPLAY_SIZE}},
-        "ds18b20pin": {{DS18B20_PIN}},
+        "ds18b20pin": {{DS18B20_PIN}},  # GPIO pin reference for DS18B20; active 1-wire pin is configured in boot overlay
     },
 }

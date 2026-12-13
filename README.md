@@ -125,7 +125,7 @@ See `docs/REPOSITORY_BOUNDARIES.md` for detailed ownership and transitional clas
 
 ## Quick Start
 
-**Prerequisites**: Raspberry Pi 3B+, 4B, or 5 with camera module, WiFi, and USB boot capability.
+**Prerequisites**: Raspberry Pi 3B+, 4B, or 5 with camera module and USB boot capability. WiFi is optional (only needed when using ComitUp onboarding).
 
 ### Recommended: Fresh Pi Provisioning (Release-Based)
 
@@ -227,7 +227,7 @@ See [OTA_DAEMON_GUIDE.md](docs/OTA_DAEMON_GUIDE.md) for the full release-channel
 ## Release Readiness Checklist
 
 - Validate installer on Raspberry Pi 3B+, 4B, and 5
-- Verify first-boot WiFi onboarding via Comitup
+- If needed, verify optional first-boot WiFi onboarding via ComitUp (`--enable-comitup`)
 - Verify Web UI settings workflow and apply/restart behavior
 - Verify camera mode and stream mode behavior
 - Verify SMB access for images and logs
@@ -255,6 +255,7 @@ journalctl -u camcontroller.service -n 100 --no-pager
 - [ARCHITECTURE.md](ARCHITECTURE.md) — Technical architecture
 - [Settings/UNIFIED_SETTINGS_GUIDE.md](Settings/UNIFIED_SETTINGS_GUIDE.md) — Settings system
 - [SMB_FILE_SHARING.md](docs/SMB_FILE_SHARING.md) — SMB setup and troubleshooting
+- [COMITUP_OPTIONAL_SETUP.md](docs/COMITUP_OPTIONAL_SETUP.md) — Optional WiFi onboarding via ComitUp
 - [docs/I18N_TRANSLATION_TOOL.md](docs/I18N_TRANSLATION_TOOL.md) — Generate and maintain language packs
 
 ## API
