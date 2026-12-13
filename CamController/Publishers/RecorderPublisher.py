@@ -24,6 +24,7 @@ class RecorderPublisher(PublisherBase):
     def __init__(self):
         self.enabled = False
         self.location = "/home/pi/shared/recordings"
+        self.container_format = "mkv"
         self.segment_seconds = 300
         self.max_segments = 288
 
@@ -60,6 +61,11 @@ class RecorderPublisher(PublisherBase):
 
         self.enabled = bool(self._setting_value(recorder_settings, "publish", False))
         self.location = str(self._setting_value(recorder_settings, "location", self.location) or self.location)
+        requested_format = str(self._setting_value(recorder_settings, "format", self.container_format) or self.container_format).strip().lower()
+        if requested_format not in {"mkv", "mp4"}:
+            logger.warning("Invalid recorder format '%s' configured; falling back to mkv", requested_format)
+            requested_format = "mkv"
+        self.container_format = requested_format
 
         try:
             self.segment_seconds = max(30, int(self._setting_value(recorder_settings, "segment_seconds", self.segment_seconds)))
@@ -80,8 +86,9 @@ class RecorderPublisher(PublisherBase):
             self._stats["started_at"] = time.time()
 
         logger.info(
-            "Recorder publisher enabled: location=%s segment_seconds=%s max_segments=%s",
+            "Recorder publisher enabled: location=%s format=%s segment_seconds=%s max_segments=%s",
             self.location,
+            self.container_format,
             self.segment_seconds,
             self.max_segments,
         )
@@ -101,7 +108,8 @@ class RecorderPublisher(PublisherBase):
                     pass
             self._ffmpeg_process = None
 
-        output_pattern = os.path.join(self.location, "stream_%Y%m%d_%H%M%S.mkv")
+        output_extension = self.container_format
+        output_pattern = os.path.join(self.location, f"stream_%Y%m%d_%H%M%S.{output_extension}")
         ffmpeg_cmd = [
             "ffmpeg",
             "-hide_banner",
@@ -116,9 +124,19 @@ class RecorderPublisher(PublisherBase):
             "-segment_time", str(self.segment_seconds),
             "-reset_timestamps", "1",
             "-strftime", "1",
-            "-segment_format", "matroska",
-            output_pattern,
         ]
+
+        if self.container_format == "mp4":
+            ffmpeg_cmd.extend([
+                "-segment_format", "mp4",
+                "-segment_format_options", "movflags=+faststart+frag_keyframe+empty_moov+default_base_moof",
+            ])
+        else:
+            ffmpeg_cmd.extend([
+                "-segment_format", "matroska",
+            ])
+
+        ffmpeg_cmd.append(output_pattern)
 
         self._ffmpeg_process = subprocess.Popen(
             ffmpeg_cmd,
@@ -245,8 +263,14 @@ class RecorderPublisher(PublisherBase):
 
     def _apply_retention(self):
         try:
-            pattern = os.path.join(self.location, "stream_*.mkv")
-            files = sorted(glob.glob(pattern), key=os.path.getmtime)
+            patterns = [
+                os.path.join(self.location, "stream_*.mkv"),
+                os.path.join(self.location, "stream_*.mp4"),
+            ]
+            files = []
+            for pattern in patterns:
+                files.extend(glob.glob(pattern))
+            files = sorted(files, key=os.path.getmtime)
             overflow = len(files) - self.max_segments
             if overflow <= 0:
                 return
@@ -323,6 +347,7 @@ class RecorderPublisher(PublisherBase):
         return {
             "enabled": self.enabled,
             "location": self.location,
+            "format": self.container_format,
             "segment_seconds": self.segment_seconds,
             "max_segments": self.max_segments,
             "runtime_seconds": round(runtime, 1),

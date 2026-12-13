@@ -73,6 +73,23 @@ Notes:
 - The current streaming pipeline uses software H.264 encoding for stability.
 - Local MJPEG viewer activity does not throttle YouTube publishing anymore.
 
+## Local Recorder Settings
+
+The local stream recorder settings live under `Cam.publishers.recorder`.
+
+Current fields:
+
+- `publish` — enable or disable segmented local recording
+- `location` — folder where segments are stored
+- `format` — recording container format: `mkv` or `mp4`
+- `segment_seconds` — segment length in seconds
+- `max_segments` — retention cap; oldest segments are removed first
+
+Format guidance:
+
+- `mkv` (default) — best robustness for unattended capture and unexpected restarts/power loss.
+- `mp4` — better compatibility with editing tools and mobile workflows, but generally less tolerant to abrupt interruption.
+
 ## Reset to Defaults
 
 To reset user overrides, remove `Settings/user_settings.json` and restart services.

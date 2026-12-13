@@ -96,6 +96,10 @@
       "name": "Inspelningsmapp",
       "description": "Mapp där inspelningssegment sparas"
     },
+    "Cam.publishers.recorder.format": {
+      "name": "Inspelningsformat",
+      "description": "Containerformat för inspelningssegment. Använd MKV för bäst robusthet vid strömavbrott/oväntade stopp. Använd MP4 för bättre kompatibilitet med redigeringsprogram."
+    },
     "Cam.publishers.recorder.segment_seconds": {
       "name": "Segmentlängd (s)",
       "description": "Längd för varje inspelningssegment i sekunder"

@@ -237,6 +237,20 @@ If the stream is unstable, lower FPS first, then lower bitrate.
 - The current production path uses software H.264 encoding (`libx264`) for reliability on Raspberry Pi.
 - YouTube publishing no longer slows down when local viewers connect to the camera.
 
+## 🎬 Local Stream Recording Format
+
+If local stream recording is enabled, recordings are saved as time segments and can use one of two container formats:
+
+- **MKV** — best reliability for long-running unattended recording and unexpected shutdowns.
+- **MP4** — better compatibility with many editing apps and mobile tools.
+
+Recommended usage:
+
+- Use **MKV** for stability-first deployments.
+- Use **MP4** when your main workflow is direct import into editors.
+
+The recorder uses safe MP4 segment flags, but MKV is still the more interruption-tolerant default.
+
 ---
 
 ## 🆘 Need Help?

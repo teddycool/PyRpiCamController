@@ -487,6 +487,21 @@
             },
             "web_editable": true
           },
+          "format": {
+            "value": "mkv",
+            "type": "enum",
+            "options": [
+              "mkv",
+              "mp4"
+            ],
+            "ui": {
+              "name": "Recording Format",
+              "section": "Stream",
+              "description": "Container format for recording segments. Use MKV for best crash/power-loss safety. Use MP4 for broader editor compatibility.",
+              "level": "basic"
+            },
+            "web_editable": true
+          },
           "segment_seconds": {
             "value": 300,
             "type": "int",
