@@ -134,6 +134,16 @@ cd ~/PyRpiCamController
 python3 tools/install-all-optimized.py
 ```
 
+Default behavior: ComitUp WiFi onboarding is disabled (PoE/wired mode).
+
+To enable ComitUp for WiFi-first deployments:
+
+```bash
+python3 tools/install-all-optimized.py --enable-comitup
+```
+
+See `docs/COMITUP_OPTIONAL_SETUP.md` for full optional WiFi onboarding details.
+
 Installer responsibilities include:
 
 - OS/package dependencies
@@ -141,6 +151,7 @@ Installer responsibilities include:
 - Service files and enablement
 - Shared directories and permissions
 - SMB-related setup (if enabled)
+- Optional ComitUp onboarding when `--enable-comitup` is used
 - Pigpio daemon setup for hardware PWM path
 - `ffmpeg` installation for YouTube Live streaming
 
@@ -205,10 +216,10 @@ hwconfig1 = {
     "RpiBoard": "Rpi4",
     "LightBox": True,
     "Io": {
-        "lightcontrolgpio": 12,
-        "displaycontrolgpio": 18,
-        "displaysize": 1,
-        "ds18b20pin": 22,
+        "lightcontrolgpio": 18,
+        "displaycontrolgpio": None,
+        "displaysize": 0,
+        "ds18b20pin": 4,
     },
 }
 ```
@@ -218,6 +229,12 @@ After hardware config changes:
 ```bash
 sudo systemctl restart camcontroller.service
 ```
+
+DS18B20 note:
+
+- `ds18b20pin` in `hwconfig.py` is a runtime reference value.
+- The active 1-wire GPIO is configured at boot via `dtoverlay=w1-gpio,gpiopin=...`.
+- Changing only `hwconfig.py` does **not** switch the active DS18B20 pin; update boot overlay and reboot.
 
 ### 6) PWM Notes (Important)
 

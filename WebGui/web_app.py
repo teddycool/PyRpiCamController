@@ -4,7 +4,7 @@
 
 __author__ = 'teddycool'
 
-from flask import Flask, render_template, request, redirect, jsonify, flash
+from flask import Flask, render_template, request, redirect, jsonify, flash, make_response
 import sys
 import os
 import json as json_module  # Use different name to avoid conflicts
@@ -50,8 +50,63 @@ FS_HEALTH_SOURCES = [
 app = Flask(__name__)
 app.secret_key = 'your-secret-key-here'  # Change this to a random secret key
 
+I18N_DIR = Path(__file__).resolve().parent / 'i18n'
+DEFAULT_WEBGUI_LANG = 'en'
+SUPPORTED_WEBGUI_LANGS = {'en', 'sv', 'de'}
+
 SERVICE_ACTION_METRICS_LOCK = threading.Lock()
 SERVICE_ACTION_METRICS = {}
+
+
+def _deep_merge_dict(base: dict, override: dict) -> dict:
+    """Merge nested dict values from override into base and return a new dict."""
+    merged = dict(base)
+    for key, value in override.items():
+        existing = merged.get(key)
+        if isinstance(existing, dict) and isinstance(value, dict):
+            merged[key] = _deep_merge_dict(existing, value)
+        else:
+            merged[key] = value
+    return merged
+
+
+def _load_json_dict(path: Path) -> dict:
+    """Load a JSON object from disk, returning an empty dict on any error."""
+    try:
+        with path.open('r', encoding='utf-8') as handle:
+            payload = json_module.load(handle)
+        if isinstance(payload, dict):
+            return payload
+    except Exception:
+        pass
+    return {}
+
+
+def _resolve_webgui_lang() -> str:
+    """Resolve language from query param, then cookie, with sane fallback."""
+    query_lang = (request.args.get('lang') or '').strip().lower()
+    if query_lang in SUPPORTED_WEBGUI_LANGS:
+        return query_lang
+
+    cookie_lang = (request.cookies.get('webgui_lang') or '').strip().lower()
+    if cookie_lang in SUPPORTED_WEBGUI_LANGS:
+        return cookie_lang
+
+    return DEFAULT_WEBGUI_LANG
+
+
+def _load_webgui_i18n(lang: str) -> dict:
+    """Load merged UI/settings translations for the requested language."""
+    requested_lang = lang if lang in SUPPORTED_WEBGUI_LANGS else DEFAULT_WEBGUI_LANG
+
+    merged = _load_json_dict(I18N_DIR / 'en.json')
+    merged = _deep_merge_dict(merged, _load_json_dict(I18N_DIR / 'settings.en.json'))
+
+    if requested_lang != 'en':
+        merged = _deep_merge_dict(merged, _load_json_dict(I18N_DIR / f'{requested_lang}.json'))
+        merged = _deep_merge_dict(merged, _load_json_dict(I18N_DIR / f'settings.{requested_lang}.json'))
+
+    return merged
 
 
 def _record_service_action_metric(action_name: str, outcome: str, duration_ms: float):
@@ -1104,6 +1159,8 @@ def index():
     level = request.args.get('level', 'status')  # Default to status overview
     if level not in {'status', 'basic', 'advanced', 'metrics', 'docs'}:
         level = 'status'
+    current_lang = _resolve_webgui_lang()
+    i18n = _load_webgui_i18n(current_lang)
     hostname = socket.gethostname()
     settings_manager.load_user_settings()
     
@@ -1134,13 +1191,20 @@ def index():
 
     filtered_schema = _order_grouped_sections(grouped_by_section)
     
-    return render_template(
+    response = make_response(render_template(
         "settings_form.html",
         grouped_schema=filtered_schema,
         current_values=current_values,
         current_level=level,
+        current_lang=current_lang,
+        i18n=i18n,
         hostname=hostname,
-    )
+    ))
+
+    if request.cookies.get('webgui_lang') != current_lang:
+        response.set_cookie('webgui_lang', current_lang, max_age=31536000, samesite='Lax')
+
+    return response
 
 def convert_form_value(raw_value, schema_info):
     """Convert form string value to appropriate Python type."""

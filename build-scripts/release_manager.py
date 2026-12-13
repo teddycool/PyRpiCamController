@@ -300,6 +300,11 @@ Released: {datetime.now().strftime('%Y-%m-%d')}
             ".log",
             "user_settings.json",
             "secrets.php",
+            "credential",
+            "secret",
+            "tools/ota_credentials.txt",
+            "tools/ota_credentials.txt.template",
+            "smb-temp.txt",
             "releases/",
             "dist/",
             "debug_packaging.py"

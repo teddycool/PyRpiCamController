@@ -578,6 +578,23 @@ ExecCondition=/bin/bash /home/pi/PyRpiCamController/Services/comitup_no_network_
     log_step("COMITUP", "ComitUp setup completed - WiFi unblocked and will start when no network is available")
     return True
 
+
+def disable_comitup_services():
+    """Disable ComitUp services for wired/PoE deployments."""
+    log_step("COMITUP", "Disabling ComitUp services (default PoE/wired mode)...")
+
+    run_cmd("sudo systemctl disable --now comitup.service", check=False)
+    run_cmd("sudo systemctl disable --now comitup-web.service", check=False)
+    run_cmd("sudo systemctl mask comitup.service", check=False)
+    run_cmd("sudo systemctl mask comitup-web.service", check=False)
+    run_cmd("sudo systemctl reset-failed comitup.service", check=False)
+    run_cmd("sudo systemctl reset-failed comitup-web.service", check=False)
+    run_cmd("sudo rm -rf /etc/systemd/system/comitup.service.d", check=False)
+    run_cmd("sudo systemctl daemon-reload", check=False)
+
+    log_step("COMITUP", "ComitUp services disabled")
+    return True
+
 def setup_os_security_updates():
     """Configure unattended OS security updates for production devices."""
     log_step("SECURITY", "Configuring unattended OS security updates...")
@@ -829,18 +846,19 @@ def setup_camera_boot_config():
 
 
 def _read_hwconfig_light_profile():
-    """Read LightBox and lightcontrolgpio values from generated hwconfig.py."""
+    """Read Light and DS18B20 profile values from generated hwconfig.py."""
     hwconfig_path = Path(PROJECT_ROOT) / "CamController" / "hwconfig.py"
     if not hwconfig_path.exists():
-        return {"lightbox_enabled": None, "light_gpio": None}
+        return {"lightbox_enabled": None, "light_gpio": None, "ds18b20_pin": None}
 
     try:
         text = hwconfig_path.read_text(encoding="utf-8")
     except OSError:
-        return {"lightbox_enabled": None, "light_gpio": None}
+        return {"lightbox_enabled": None, "light_gpio": None, "ds18b20_pin": None}
 
     lightbox_match = re.search(r'"LightBox"\s*:\s*(True|False)', text)
     light_gpio_match = re.search(r'"lightcontrolgpio"\s*:\s*(None|-?\d+)', text)
+    ds18b20_pin_match = re.search(r'"ds18b20pin"\s*:\s*(None|-?\d+)', text)
 
     lightbox_enabled = None
     if lightbox_match:
@@ -855,9 +873,19 @@ def _read_hwconfig_light_profile():
             except ValueError:
                 light_gpio = None
 
+    ds18b20_pin = None
+    if ds18b20_pin_match:
+        raw_pin = ds18b20_pin_match.group(1)
+        if raw_pin != "None":
+            try:
+                ds18b20_pin = int(raw_pin)
+            except ValueError:
+                ds18b20_pin = None
+
     return {
         "lightbox_enabled": lightbox_enabled,
         "light_gpio": light_gpio,
+        "ds18b20_pin": ds18b20_pin,
     }
 
 
@@ -924,9 +952,19 @@ def setup_rpi5_light_pwm_overlay(model_info, lightbox_enabled, light_gpio):
     return True
 
 
-def setup_ds18b20_hardware():
+def setup_ds18b20_hardware(ds18b20_pin=4):
     """Configure DS18B20 1-wire temperature sensor hardware support"""
     log_step("DS18B20", "Configuring DS18B20 temperature sensor hardware...")
+    
+    if ds18b20_pin is None:
+        log_step("DS18B20", "Skipping DS18B20 boot overlay setup (ds18b20pin is None in hwconfig)")
+        return False
+
+    try:
+        ds18b20_pin = int(ds18b20_pin)
+    except (TypeError, ValueError):
+        log_step("WARNING", f"Invalid DS18B20 GPIO pin '{ds18b20_pin}', falling back to GPIO 4")
+        ds18b20_pin = 4
     
     # Determine config file path (Bookworm vs older versions)
     config_paths = ["/boot/firmware/config.txt", "/boot/config.txt"]
@@ -943,17 +981,25 @@ def setup_ds18b20_hardware():
     
     log_step("DS18B20", f"Using config file: {config_path}")
     
-    # Check if DS18B20 overlay is already configured
-    existing_w1_config = run_cmd(f"grep -i 'dtoverlay=w1-gpio' {config_path} || true", capture=True, check=False)
-    
-    if existing_w1_config:
-        log_step("DS18B20", "1-wire overlay already configured")
+    target_overlay = f"dtoverlay=w1-gpio,gpiopin={ds18b20_pin}"
+
+    # Check if DS18B20 overlay is already configured to target pin
+    existing_target = run_cmd(
+        f"grep -E '^\\s*{target_overlay}\\s*$' {config_path} || true",
+        capture=True,
+        check=False,
+    )
+
+    if existing_target:
+        log_step("DS18B20", f"1-wire overlay already configured ({target_overlay})")
     else:
-        log_step("DS18B20", "Adding 1-wire overlay to boot configuration...")
-        # Add DS18B20 configuration to boot config
-        overlay_config = "\\n# DS18B20 Temperature Sensor (GPIO 22)\\ndtoverlay=w1-gpio,gpiopin=22\\n"
+        # Remove any pre-existing w1-gpio lines to avoid duplicate/ambiguous overlays
+        run_cmd(f"sudo sed -i '/^\\s*dtoverlay=w1-gpio/d' {config_path}", check=False)
+
+        log_step("DS18B20", f"Setting 1-wire overlay to GPIO {ds18b20_pin}...")
+        overlay_config = f"\\n# DS18B20 Temperature Sensor (GPIO {ds18b20_pin})\\n{target_overlay}\\n"
         run_cmd(f"echo '{overlay_config}' | sudo tee -a {config_path} >/dev/null")
-        log_step("DS18B20", "1-wire overlay added to boot configuration")
+        log_step("DS18B20", f"1-wire overlay configured: {target_overlay}")
     
     # Configure required kernel modules
     modules_file = "/etc/modules"
@@ -976,7 +1022,7 @@ def setup_ds18b20_hardware():
     
     return True
 
-def setup_services(model_info=None):
+def setup_services(model_info=None, comitup_enabled=False):
     """Setup all systemd services"""
     log_step("SERVICES", "Setting up system services...")
 
@@ -996,11 +1042,12 @@ def setup_services(model_info=None):
     else:
         log_step("WARNING", f"Network wait script not found: {wait_network_script}")
 
-    comitup_condition_script = f"{PROJECT_ROOT}/Services/comitup_no_network_condition.sh"
-    if os.path.exists(comitup_condition_script):
-        run_cmd(f"sudo chmod +x {comitup_condition_script}", check=False)
-    else:
-        log_step("WARNING", f"ComitUp condition script not found: {comitup_condition_script}")
+    if comitup_enabled:
+        comitup_condition_script = f"{PROJECT_ROOT}/Services/comitup_no_network_condition.sh"
+        if os.path.exists(comitup_condition_script):
+            run_cmd(f"sudo chmod +x {comitup_condition_script}", check=False)
+        else:
+            log_step("WARNING", f"ComitUp condition script not found: {comitup_condition_script}")
     
     services = [
         ("camcontroller.service", "Services/camcontroller.service"),
@@ -1174,7 +1221,7 @@ def configure_hwconfig(interactive=True, cam_interface=None):
 
     default_cam = "PiCam3"
     default_lightbox = True
-    default_display_enabled = True
+    default_display_enabled = False
     default_ds18b20_enabled = True
 
     if interactive:
@@ -1198,14 +1245,14 @@ def configure_hwconfig(interactive=True, cam_interface=None):
         interactive,
     )
     lightbox_enabled = prompt_bool("Enable LightBox", default_lightbox, interactive)
-    light_gpio = prompt_int("Light control GPIO", 12 if lightbox_enabled else None, interactive, allow_none=True)
+    light_gpio = prompt_int("Light control GPIO", 18 if lightbox_enabled else None, interactive, allow_none=True)
 
     display_enabled = prompt_bool("Enable status LED display", default_display_enabled, interactive)
     display_gpio = prompt_int("Display control GPIO", 18 if display_enabled else None, interactive, allow_none=True)
     display_size = prompt_int("Display LED count", 1 if display_enabled else 0, interactive)
 
     ds18b20_enabled = prompt_bool("Enable DS18B20 temperature sensor", default_ds18b20_enabled, interactive)
-    ds18b20_pin = prompt_int("DS18B20 GPIO", 22 if ds18b20_enabled else None, interactive, allow_none=True)
+    ds18b20_pin = prompt_int("DS18B20 GPIO", 4 if ds18b20_enabled else None, interactive, allow_none=True)
 
     description = f"{detected_board} with {cam_chip}" + (" and lightbox" if lightbox_enabled else "")
 
@@ -1237,6 +1284,7 @@ def configure_hwconfig(interactive=True, cam_interface=None):
         "success": True,
         "lightbox_enabled": lightbox_enabled,
         "light_gpio": light_gpio,
+        "ds18b20_pin": ds18b20_pin,
     }
 
 
@@ -1268,12 +1316,17 @@ def main():
         type=int,
         help="Picamera2 camera interface index to store in hwconfig (e.g. 0 or 1 on Raspberry Pi 5)",
     )
+    parser.add_argument(
+        "--enable-comitup",
+        action="store_true",
+        help="Enable ComitUp WiFi onboarding services (disabled by default for PoE/wired installs)",
+    )
     args = parser.parse_args()
 
     print("=" * 60)
     print("PyRpiCamController - Installation")
     print("OpenCV install: enabled (required)")
-    print("ComitUp setup: enabled")
+    print(f"ComitUp setup: {'enabled' if args.enable_comitup else 'disabled (default)'}")
     print("Samba setup: enabled")
     print("=" * 60)
     
@@ -1314,16 +1367,19 @@ def main():
             log_step("ERROR", "Package installation failed!", "ERROR")
             sys.exit(1)
         
-        # ComitUp setup (WiFi management)
-        comitup_ok = setup_comitup(model_info=model_info)
-        if not comitup_ok and model_info.get("is_pi5"):
-            log_step(
-                "ERROR",
-                "ComitUp setup failed on Raspberry Pi 5. "
-                "Aborting install to avoid headless no-network startup deadlock.",
-                "ERROR",
-            )
-            sys.exit(1)
+        # Optional ComitUp setup (WiFi onboarding)
+        if args.enable_comitup:
+            comitup_ok = setup_comitup(model_info=model_info)
+            if not comitup_ok and model_info.get("is_pi5"):
+                log_step(
+                    "ERROR",
+                    "ComitUp setup failed on Raspberry Pi 5. "
+                    "Aborting install because --enable-comitup was explicitly requested.",
+                    "ERROR",
+                )
+                sys.exit(1)
+        else:
+            disable_comitup_services()
 
         # OS security patching (unattended-upgrades)
         setup_os_security_updates()
@@ -1358,10 +1414,13 @@ def main():
             )
 
         # DS18B20 temperature sensor hardware setup
-        setup_ds18b20_hardware()
+        ds18b20_pin = None
+        if hwconfig_profile:
+            ds18b20_pin = hwconfig_profile.get("ds18b20_pin")
+        setup_ds18b20_hardware(ds18b20_pin=ds18b20_pin if ds18b20_pin is not None else 4)
 
         # Services setup
-        setup_services(model_info=model_info)
+        setup_services(model_info=model_info, comitup_enabled=args.enable_comitup)
         
         # Set hostname
         hostname = get_serial()
@@ -1388,20 +1447,28 @@ def main():
             print(f"  Username: {smb_credentials['username']}")
             print(f"  Password: {smb_credentials['password']}")
             print(f"  Credential card: {smb_credentials['credentials_file']}")
-        print(f"ComitUp portal: http://10.41.0.1 (when connected to {hostname}-comitup WiFi)")
+        if args.enable_comitup:
+            print(f"ComitUp portal: http://10.41.0.1 (when connected to {hostname}-comitup WiFi)")
+        else:
+            print("ComitUp portal: disabled (default PoE/wired mode)")
         print(f"Install log: /home/pi/shared/logs/install_{install_logger.start_time.strftime('%Y%m%d_%H%M%S')}.log")
         print("\\nHardware Configuration:")
         if args.skip_hwconfig:
             print("• Device hwconfig: not changed (--skip-hwconfig)")
         else:
             print("• Device hwconfig: generated from template (CamController/hwconfig.template.py)")
-        print("• DS18B20 temperature sensor: 1-wire interface configured (GPIO 22)")
+        print("• DS18B20 temperature sensor: 1-wire interface configured (GPIO from hwconfig, default GPIO 4)")
         print("• Temperature monitoring: Available in web interface after reboot")
+        print(f"• ComitUp: {'enabled' if args.enable_comitup else 'disabled'}")
         print("\\nNext steps:")
         print("1. Reboot to activate all services and hardware interfaces")
-        print(f"2. Configure WiFi via ComitUp portal (connect to {hostname}-comitup network)")
-        print("3. Access web interface for camera and temperature monitoring")
-        print("4. Connect DS18B20 temperature sensor to GPIO 22 if desired")
+        if args.enable_comitup:
+            print(f"2. Configure WiFi via ComitUp portal (connect to {hostname}-comitup network)")
+            print("3. Access web interface for camera and temperature monitoring")
+            print("4. Connect DS18B20 temperature sensor to GPIO 4 (physical pin 7) if desired")
+        else:
+            print("2. Access web interface for camera and temperature monitoring")
+            print("3. Connect DS18B20 temperature sensor to GPIO 4 (physical pin 7) if desired")
         print("=" * 60)
             
     except KeyboardInterrupt:

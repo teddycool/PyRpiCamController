@@ -18,10 +18,10 @@ hwconfig1 = {
     "CamInterface": 0,  # Picamera2 camera index / CSI interface (0 or 1 on RPi5)
     "LightBox": True,
     "Io": {  # All pins defined as GPIO aka GPIO.BCM mode
-        "lightcontrolgpio": 12,  #only works with a PWM0 pin
-        "displaycontrolgpio": 18, #only works with a PWM0 pin
-        "displaysize": 1,  # number of leds
-        "ds18b20pin": 22,  # GPIO pin for 18b20 sensor, None if not used
+        "lightcontrolgpio": 18,  # BCM18 (physical pin 12), PWM0 pin
+        "displaycontrolgpio": None,
+        "displaysize": 0,  # number of leds (0 disables display)
+        "ds18b20pin": 4,  # GPIO pin reference for DS18B20; active 1-wire pin is configured in boot overlay
     },
 }
 

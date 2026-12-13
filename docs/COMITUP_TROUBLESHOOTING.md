@@ -1,5 +1,7 @@
 # Comitup Troubleshooting Guide
 
+This guide applies only when ComitUp onboarding is enabled (installer flag: `--enable-comitup`).
+
 ## Problem Description
 Comitup service failing with NetworkManager error:
 ```
