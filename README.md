@@ -66,6 +66,7 @@ If you want to support the project, consider donating via [PayPal](https://www.p
 - Hardware control for light and status LEDs
 - WiFi onboarding via captive portal flow
 - YouTube Live publishing via RTMPS with configurable bitrate and FPS
+- Optional Home Assistant MQTT telemetry and discovery ([setup guide](docs/HOME_ASSISTANT_MQTT.md))
 - Systemd service integration for production operation
 
 ### Default Settings in This Release

@@ -1229,6 +1229,12 @@ def configure_hwconfig(interactive=True, cam_interface=None):
         print(f"Detected board: {detected_board}")
         print(f"Detected memory: {model_info.get('memory_gb', 1)}GB")
 
+    product_type = "Kupspan"
+    hardware_version = None
+    if interactive:
+        product_type = input("Product type [Kupspan]: ").strip() or product_type
+        hardware_version = input("Hardware version (leave blank if unknown): ").strip() or None
+
     default_cam_interface = normalize_cam_interface(cam_interface, default=0)
     if interactive and cam_interface is None and detected_board == "Rpi5":
         default_cam_interface = prompt_int(
@@ -1259,6 +1265,8 @@ def configure_hwconfig(interactive=True, cam_interface=None):
     template_text = template_path.read_text()
     replacements = {
         "{{DESCRIPTION}}": description,
+        "{{PRODUCT_TYPE}}": repr(product_type),
+        "{{HARDWARE_VERSION}}": repr(hardware_version),
         "{{RPI_BOARD}}": detected_board,
         "{{CAM_CHIP}}": cam_chip,
         "{{CAM_INTERFACE}}": str(default_cam_interface),

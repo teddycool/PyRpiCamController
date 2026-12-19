@@ -7,12 +7,14 @@ __author__ = 'teddycool'
 # Purpose of this file:
 # Fixed configurations for the different types of hardware sold by sensorwebben.se 
 # This file should not be changed by the user, unless you create your own camera system or 
-# know what you know what you are doing.
+# know what you are doing.
 
 
 hwconfig1 = {
     "Description": "RPi4 with PiCam3 and lightbox",
     "Version": 1, # version of the settings structure      
+    "ProductType": "Kupspan",
+    "HardwareVersion": None,  # Physical revision, if known; not the settings structure version.
     "RpiBoard": "Rpi4", 
     "CamChip": "PiCam3",  # PiCam2, PiCamHQ, PiCam3, WebCam
     "CamInterface": 0,  # Picamera2 camera index / CSI interface (0 or 1 on RPi5)

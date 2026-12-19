@@ -11,6 +11,8 @@ __author__ = 'teddycool'
 hwconfig1 = {
     "Description": "{{DESCRIPTION}}",
     "Version": 1,
+    "ProductType": {{PRODUCT_TYPE}},
+    "HardwareVersion": {{HARDWARE_VERSION}},  # Physical revision, or None if unknown.
     "RpiBoard": "{{RPI_BOARD}}",
     "CamChip": "{{CAM_CHIP}}",  # PiCam2, PiCamHQ, PiCam3, WebCam
     "CamInterface": {{CAM_INTERFACE}},  # Picamera2 camera index / CSI interface (0 or 1 on RPi5)

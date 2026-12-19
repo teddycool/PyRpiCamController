@@ -5,9 +5,14 @@
 __author__ = 'teddycool'
 
 import copy
+import fcntl
 import json
 import os
-from typing import Any, Dict, Optional, Union
+import stat
+import tempfile
+import threading
+from contextlib import contextmanager
+from typing import Any, Dict
 
 class SettingsManager:
     """
@@ -29,6 +34,7 @@ class SettingsManager:
         self._schema = None
         self._user_settings = {}
         self._dirty_paths = set()
+        self._state_lock = threading.RLock()
         self.load_schema()
         self.load_user_settings()
     
@@ -43,48 +49,88 @@ class SettingsManager:
             raise ValueError(f"Invalid JSON in schema file: {e}")
     
     def load_user_settings(self):
-        """Load user-specific settings overrides."""
-        self._user_settings = self._read_user_settings_from_disk()
-        self._dirty_paths.clear()
-
-    def _read_user_settings_from_disk(self) -> Dict:
-        """Read user settings from disk without mutating in-memory state."""
-        if os.path.exists(self.user_file):
-            try:
-                with open(self.user_file, 'r') as f:
-                    return json.load(f)
-            except json.JSONDecodeError:
-                return {}
-        return {}
-    
-    def save_user_settings(self):
-        """Save user settings to file."""
-        user_dir = os.path.dirname(self.user_file) or "."
-        os.makedirs(user_dir, exist_ok=True)
-        temp_file = self.user_file + ".tmp"
-        merged_settings = copy.deepcopy(self._read_user_settings_from_disk())
-
-        if self._dirty_paths:
-            for path in sorted(self._dirty_paths):
-                try:
-                    value = self._get_nested_value(self._user_settings, path)
-                except KeyError:
-                    continue
-                self._set_nested_value(merged_settings, path, value)
-        else:
-            merged_settings = copy.deepcopy(self._user_settings)
-
-        try:
-            with open(temp_file, 'w') as f:
-                json.dump(merged_settings, f, indent=2)
-                f.flush()
-                os.fsync(f.fileno())
-
-            os.replace(temp_file, self.user_file)
-            self._user_settings = merged_settings
+        """Reload an atomic disk snapshot, discarding any staged changes."""
+        with self._state_lock:
+            self._user_settings = self._read_user_settings_from_disk()
             self._dirty_paths.clear()
 
-            # Best-effort directory sync to reduce metadata loss after abrupt power loss
+    def _read_user_settings_from_disk(self, strict: bool = False) -> Dict:
+        """Read user settings from disk without mutating in-memory state."""
+        try:
+            with open(self.user_file, 'r', encoding='utf-8') as f:
+                result = json.load(f)
+            if not isinstance(result, dict):
+                raise ValueError("User settings must be a JSON object")
+            return result
+        except FileNotFoundError:
+            return {}
+        except (json.JSONDecodeError, ValueError):
+            if strict:
+                raise
+            return {}
+
+    @contextmanager
+    def _disk_lock(self):
+        """Lock a stable inode shared by cooperating writers; never unlink it."""
+        user_dir = os.path.dirname(os.path.abspath(self.user_file))
+        os.makedirs(user_dir, exist_ok=True)
+        lock_path = os.path.join(user_dir, '.' + os.path.basename(self.user_file) + '.lock')
+        flags = os.O_RDONLY | getattr(os, 'O_NOFOLLOW', 0)
+        try:
+            fd = os.open(lock_path, flags)
+        except FileNotFoundError:
+            # Publish a fully initialized inode with link(), so another process
+            # cannot observe a root-owned 0600 lock before ownership is set.
+            temp_fd, temp_path = tempfile.mkstemp(prefix='.settings-lock-', dir=user_dir)
+            try:
+                directory = os.stat(user_dir)
+                if os.geteuid() == 0:
+                    os.fchown(temp_fd, directory.st_uid, directory.st_gid)
+                os.fchmod(temp_fd, 0o600)
+                try:
+                    os.link(temp_path, lock_path)
+                except FileExistsError:
+                    pass
+            finally:
+                os.close(temp_fd)
+                os.unlink(temp_path)
+            fd = os.open(lock_path, flags)
+        try:
+            if not stat.S_ISREG(os.fstat(fd).st_mode):
+                raise ValueError("Settings lock is not a regular file")
+            fcntl.flock(fd, fcntl.LOCK_EX)
+            try:
+                yield
+            finally:
+                fcntl.flock(fd, fcntl.LOCK_UN)
+        finally:
+            os.close(fd)
+
+    def _write_user_settings(self, settings: Dict):
+        """Replace settings atomically, retaining existing ownership and mode."""
+        user_dir = os.path.dirname(os.path.abspath(self.user_file))
+        try:
+            target_stat = os.stat(self.user_file, follow_symlinks=False)
+            if not stat.S_ISREG(target_stat.st_mode):
+                raise ValueError("Settings file is not a regular file")
+            uid, gid = target_stat.st_uid, target_stat.st_gid
+            mode = stat.S_IMODE(target_stat.st_mode)
+        except FileNotFoundError:
+            directory = os.stat(user_dir)
+            uid, gid = directory.st_uid, directory.st_gid
+            mode = 0o600
+
+        fd, temp_file = tempfile.mkstemp(prefix='.settings-', suffix='.tmp', dir=user_dir)
+        try:
+            with os.fdopen(fd, 'w', encoding='utf-8') as f:
+                temp_stat = os.fstat(f.fileno())
+                if (temp_stat.st_uid, temp_stat.st_gid) != (uid, gid):
+                    os.fchown(f.fileno(), uid, gid)
+                os.fchmod(f.fileno(), mode)
+                json.dump(settings, f, indent=2, allow_nan=False)
+                f.flush()
+                os.fsync(f.fileno())
+            os.replace(temp_file, self.user_file)
             try:
                 dir_fd = os.open(user_dir, os.O_RDONLY)
                 try:
@@ -95,10 +141,60 @@ class SettingsManager:
                 pass
         finally:
             if os.path.exists(temp_file):
+                os.unlink(temp_file)
+
+    def _overlay_dirty(self, disk_settings: Dict, excluded=()):
+        merged = copy.deepcopy(disk_settings)
+        for path in sorted(self._dirty_paths - set(excluded)):
+            value = self._get_nested_value(self._user_settings, path)
+            self._set_nested_value(merged, path, copy.deepcopy(value))
+        return merged
+
+    def save_user_settings(self):
+        """Merge staged paths into the latest disk snapshot under a process lock."""
+        with self._state_lock, self._disk_lock():
+            disk_settings = self._read_user_settings_from_disk(strict=True)
+            if self._dirty_paths:
+                disk_settings = self._overlay_dirty(disk_settings)
+                self._write_user_settings(disk_settings)
+            self._user_settings = disk_settings
+            self._dirty_paths.clear()
+
+    def update_if_current(self, path: str, value: Any, expected: Any) -> bool:
+        """Persist one field if its latest effective JSON value matches expected.
+
+        Other staged changes remain staged, not committed. A staged change at
+        this exact path is replaced on success and retained on conflict. Staged
+        ancestors or descendants are rejected because they overlap the field.
+        Unknown paths, invalid values and read-only settings raise as in set().
+        """
+        with self._state_lock:
+            schema_item = self._get_nested_value(self._schema['settings'], path)
+            if not isinstance(schema_item, dict) or 'value' not in schema_item:
+                raise KeyError(f"Setting '{path}' is not a single schema field")
+            self._validate_value(value, schema_item)
+            if any(p != path and (p.startswith(path + '.') or path.startswith(p + '.'))
+                   for p in self._dirty_paths):
+                raise ValueError("Staged settings overlap the conditional update")
+            with self._disk_lock():
+                disk_settings = self._read_user_settings_from_disk(strict=True)
                 try:
-                    os.remove(temp_file)
-                except OSError:
-                    pass
+                    current = self._get_nested_value(disk_settings, path)
+                except KeyError:
+                    current = self._get_default_value(path)
+                # Compare JSON representations so tuple defaults and list values
+                # agree, but booleans are not confused with integers.
+                current_json = json.dumps(current, sort_keys=True, allow_nan=False)
+                expected_json = json.dumps(expected, sort_keys=True, allow_nan=False)
+                if current_json != expected_json:
+                    self._user_settings = self._overlay_dirty(disk_settings)
+                    return False
+                self._set_nested_value(disk_settings, path, copy.deepcopy(value))
+                refreshed_settings = self._overlay_dirty(disk_settings, excluded=(path,))
+                self._write_user_settings(disk_settings)
+                self._user_settings = refreshed_settings
+                self._dirty_paths.discard(path)
+                return True
 
     def save_settings(self):
         """Backwards-compatible alias for saving user settings."""
@@ -142,34 +238,30 @@ class SettingsManager:
         Get a setting value by path (e.g., 'Cam.resolution' or 'LogLevel').
         Returns user override if set, otherwise schema default.
         """
-        try:
-            # Try to get user override first
-            return self._get_nested_value(self._user_settings, path)
-        except KeyError:
+        with self._state_lock:
             try:
-                # Fall back to schema default
-                return self._get_default_value(path)
+                return self._get_nested_value(self._user_settings, path)
             except KeyError:
-                if default is not None:
-                    return default
-                raise
+                try:
+                    return self._get_default_value(path)
+                except KeyError:
+                    if default is not None:
+                        return default
+                    raise
     
     def set(self, path: str, value: Any, save: bool = True, allow_readonly: bool = False):
         """Set a setting value and optionally save to file."""
-        # Validate against schema if possible
-        try:
-            schema_item = self._get_nested_value(self._schema['settings'], path)
-            if isinstance(schema_item, dict):
-                self._validate_value(value, schema_item, allow_readonly=allow_readonly)
-        except KeyError:
-            pass  # Setting not in schema, allow it
-        
-        # Set the value
-        self._set_nested_value(self._user_settings, path, value)
-        self._dirty_paths.add(path)
-        
-        if save:
-            self.save_user_settings()
+        with self._state_lock:
+            try:
+                schema_item = self._get_nested_value(self._schema['settings'], path)
+                if isinstance(schema_item, dict):
+                    self._validate_value(value, schema_item, allow_readonly=allow_readonly)
+            except KeyError:
+                pass  # Setting not in schema, allow it
+            self._set_nested_value(self._user_settings, path, value)
+            self._dirty_paths.add(path)
+            if save:
+                self.save_user_settings()
     
     def _validate_value(self, value: Any, schema_item: Dict, allow_readonly: bool = False):
         """Validate a value against its schema definition."""

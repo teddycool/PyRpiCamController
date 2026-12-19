@@ -19,12 +19,18 @@ import fcntl
 import re
 import statistics
 import importlib
+import uuid
 from typing import Any
 from logging.handlers import RotatingFileHandler
 from pathlib import Path
 from contextlib import contextmanager
 # Add parent directory to path to access Settings module
-from Settings.settings_manager import settings_manager
+from Settings.settings_manager import SettingsManager, settings_manager
+from CamController.Connectivity import TelemetryMQTT
+try:
+    from CamController.hwconfig import hwconfig1 as hardware_config
+except ImportError:
+    hardware_config = {}
 
 OTA_SHARED_DIR = Path('/home/pi/ota')
 OTA_COMMAND_DIR = OTA_SHARED_DIR / 'commands'
@@ -372,13 +378,18 @@ def _is_restart_request_pending() -> bool:
 def _write_restart_request(request_type: str) -> None:
     """Persist restart request atomically for consumption by MainLoop."""
     with _restart_request_lock_context(exclusive=True):
-        temp_path = RESTART_REQUEST_FILE + '.tmp'
-        with open(temp_path, 'w', encoding='utf-8') as handle:
-            handle.write(request_type)
-            handle.write('\n')
-            handle.flush()
-            os.fsync(handle.fileno())
-        os.replace(temp_path, RESTART_REQUEST_FILE)
+        _write_restart_request_unlocked(request_type)
+
+
+def _write_restart_request_unlocked(request_type: str) -> None:
+    """Write a request while holding the restart lock exclusively."""
+    temp_path = RESTART_REQUEST_FILE + '.tmp'
+    with open(temp_path, 'w', encoding='utf-8') as handle:
+        handle.write(request_type)
+        handle.write('\n')
+        handle.flush()
+        os.fsync(handle.fileno())
+    os.replace(temp_path, RESTART_REQUEST_FILE)
 
 
 def _is_camera_service_active() -> bool:
@@ -1162,10 +1173,10 @@ def index():
     current_lang = _resolve_webgui_lang()
     i18n = _load_webgui_i18n(current_lang)
     hostname = socket.gethostname()
-    settings_manager.load_user_settings()
+    manager = _new_settings_snapshot()
     
     # Display form
-    ui_schema = settings_manager.get_web_editable_schema()
+    ui_schema = manager.get_web_editable_schema()
     
     # Filter by level and group by section
     grouped_by_section = {}
@@ -1187,7 +1198,7 @@ def index():
             grouped_by_section[section] = []
         
         grouped_by_section[section].append((field, schema_info))
-        current_values[field] = settings_manager.get(field)
+        current_values[field] = manager.get(field)
 
     filtered_schema = _order_grouped_sections(grouped_by_section)
     
@@ -1225,6 +1236,8 @@ def convert_form_value(raw_value, schema_info):
             value = bool(raw_value)
     elif setting_type == 'tuple':
         # Handle tuple input - expect comma-separated values
+        if isinstance(raw_value, (list, tuple)):
+            return list(raw_value)
         try:
             # Try to parse as JSON first
             import json
@@ -1419,15 +1432,13 @@ def stream_status():
 def update_settings():
     """Update settings via AJAX - supports both single and bulk updates"""
     try:
-        settings_manager.load_user_settings()
         data = request.get_json()
         if not data:
             return jsonify({'error': 'No JSON data received'}), 400
         
-        print(f"Settings update request: {data}")
-        
         # Get editable schema for validation
-        ui_schema = settings_manager.get_web_editable_schema()
+        manager = _new_settings_snapshot()
+        ui_schema = manager.get_web_editable_schema()
         updated_fields = []
         
         # Handle both formats: {field: value} or {field: field_name, value: field_value}
@@ -1454,7 +1465,7 @@ def update_settings():
             # Convert value based on type
             converted_value = convert_form_value(value, schema_info)
             # Stage each setting in-memory; persist once after loop.
-            settings_manager.set(field, converted_value, save=False)
+            manager.set(field, converted_value, save=False)
 
             WEB_LOGGER.info(
                 "Setting changed via bulk endpoint field=%s value=%s",
@@ -1466,56 +1477,97 @@ def update_settings():
             
             updated_fields.append({
                 'field': field,
-                'value': converted_value
+                'value': '<redacted>' if _is_sensitive_setting(field, schema_info) else converted_value
             })
         
         if updated_fields:
-            settings_manager.save_user_settings()
-            track_setting_changes_bulk(pending_bulk_changes)
+            manager.save_user_settings()
+            try:
+                track_setting_changes_bulk(pending_bulk_changes)
+            except Exception:
+                return _pending_tracking_failure()
+            try:
+                pending = get_pending_changes()
+            except Exception:
+                return _pending_tracking_failure(tracked=True)
+        else:
+            pending = get_pending_changes()
 
         return jsonify({
             'success': True, 
             'message': f'Updated {len(updated_fields)} setting(s)',
             'updated_fields': updated_fields,
-            'pending_changes': get_pending_changes()
+            'pending_changes': pending
         })
         
-    except Exception as e:
-        error_msg = f"Error updating settings: {str(e)}"
-        print(error_msg)
-        WEB_LOGGER.exception("Settings bulk update failed")
+    except Exception:
+        # Validation and persistence errors can contain submitted credentials.
+        error_msg = "Error updating settings"
+        WEB_LOGGER.warning("Settings bulk update failed")
         return jsonify({'error': error_msg}), 500
+
+
+def _new_settings_snapshot():
+    """Use the configured files without disturbing the singleton's staged writes."""
+    return SettingsManager(schema_file=settings_manager.schema_file,
+                           user_file=settings_manager.user_file)
+
+
+@app.route("/api/settings/current", methods=["GET"])
+def get_current_settings():
+    """Return a fresh persisted snapshot of non-sensitive web settings."""
+    try:
+        manager = _new_settings_snapshot()
+        values = {
+            field: manager.get(field)
+            for field, info in manager.get_web_editable_schema().items()
+            if not _is_sensitive_setting(field, info)
+        }
+        response = jsonify({'values': values})
+    except Exception:
+        WEB_LOGGER.warning("Unable to read current settings")
+        response = jsonify({'error': 'Unable to read current settings'})
+        response.status_code = 500
+    response.headers['Cache-Control'] = 'no-store'
+    return response
 
 
 @app.route("/api/settings/update", methods=["POST"])
 def update_setting():
-    """Update a single setting via AJAX"""
+    """Save one field, optionally comparing against a non-sensitive snapshot."""
     try:
-        settings_manager.load_user_settings()
-        data = request.get_json()
-        if not data:
+        data = request.get_json(silent=True)
+        if not isinstance(data, dict) or not data:
             return jsonify({'error': 'No JSON data received'}), 400
             
         field = data.get('field')
         value = data.get('value')
         
-        print(f"Settings update request - Field: {field}, Value: {value}, Type: {type(value)}")
-        
-        if not field:
+        if not isinstance(field, str) or not field:
             return jsonify({'error': 'Field name required'}), 400
         
         # Get schema info for validation
-        ui_schema = settings_manager.get_web_editable_schema()
+        manager = _new_settings_snapshot()
+        ui_schema = manager.get_web_editable_schema()
         if field not in ui_schema:
             return jsonify({'error': f'Field {field} not found or not editable'}), 400
         
         schema_info = ui_schema[field]
+        if 'expected' in data and _is_sensitive_setting(field, schema_info):
+            return jsonify({'error': 'Conditional updates are not supported for sensitive settings'}), 400
         
         # Convert value based on type
         converted_value = convert_form_value(value, schema_info)
         
-        # Save the setting
-        settings_manager.set(field, converted_value, save=True)
+        if 'expected' in data:
+            expected = convert_form_value(data['expected'], schema_info)
+            if not manager.update_if_current(field, converted_value, expected):
+                response = jsonify({'error': 'Setting changed since it was read',
+                                    'current': manager.get(field)})
+                response.headers['Cache-Control'] = 'no-store'
+                return response, 409
+        else:
+            manager.set(field, converted_value, save=True)
 
         WEB_LOGGER.info(
             "Setting changed via single endpoint field=%s value=%s",
@@ -1524,22 +1576,69 @@ def update_setting():
         )
         
         # Track this change for restart notification
-        track_setting_change(field, converted_value)
-        
-        print(f"Settings saved successfully - {field}: {converted_value}")
+        try:
+            track_setting_change(field, converted_value)
+        except Exception:
+            return _pending_tracking_failure()
+        try:
+            pending = get_pending_changes()
+        except Exception:
+            return _pending_tracking_failure(tracked=True)
         
         return jsonify({
             'success': True, 
             'message': f'Setting {field} updated',
             'field': field,
-            'value': converted_value,
-            'pending_changes': get_pending_changes()
+            'value': '<redacted>' if _is_sensitive_setting(field, schema_info) else converted_value,
+            'pending_changes': pending
         })
-    except Exception as e:
-        error_msg = f"Error updating setting {field if 'field' in locals() else 'unknown'}: {str(e)}"
-        print(error_msg)
-        WEB_LOGGER.exception("Single setting update failed field=%s", field if 'field' in locals() else 'unknown')
+    except Exception:
+        # Exception messages may embed the submitted value.
+        error_msg = 'Error updating setting'
+        WEB_LOGGER.warning("Single setting update failed")
         return jsonify({'error': error_msg}), 500
+
+
+@app.route("/api/mqtt/credentials", methods=["POST"])
+def update_mqtt_credentials():
+    """Store or clear the MQTT password without returning it to the browser."""
+    data = request.get_json(silent=True) or {}
+    if data.get("clear") is True:
+        try:
+            TelemetryMQTT.save_credentials("", "")
+            return jsonify({"success": True, "configured": False})
+        except Exception:
+            WEB_LOGGER.warning("Unable to clear MQTT credentials")
+            return jsonify({"success": False, "error": "Unable to update MQTT credentials"}), 500
+
+    password = data.get("password")
+    if not isinstance(password, str):
+        return jsonify({"success": False, "error": "Password must be text"}), 400
+    if not password:
+        return jsonify({"success": True, "configured": bool(TelemetryMQTT.load_credentials().get("password"))})
+    try:
+        TelemetryMQTT.save_credentials("", password)
+        return jsonify({"success": True, "configured": True})
+    except Exception:
+        WEB_LOGGER.warning("Unable to save MQTT credentials")
+        return jsonify({"success": False, "error": "Unable to update MQTT credentials"}), 500
+
+
+@app.route("/api/mqtt/discovery", methods=["POST"])
+def publish_mqtt_discovery():
+    """Publish retained Home Assistant discovery configs using a short-lived client."""
+    try:
+        settings_manager.load_user_settings()
+        config = TelemetryMQTT.config_from_settings(settings_manager, hardware_config=hardware_config)
+        published = TelemetryMQTT.publish_discovery_once(config, timeout=10.0)
+        if not published:
+            return jsonify({"success": False, "message": "Could not reach the MQTT broker or discovery publish timed out."}), 502
+        return jsonify({"success": True, "message": "Home Assistant discovery configuration published."})
+    except (TypeError, ValueError):
+        return jsonify({"success": False, "message": "Check the MQTT host, port, device ID, topic, and discovery prefix."}), 400
+    except Exception:
+        WEB_LOGGER.warning("MQTT discovery action failed")
+        return jsonify({"success": False, "message": "MQTT discovery could not be published."}), 500
 
 
 # Persistent pending changes tracking
@@ -1570,15 +1669,16 @@ def _pending_changes_lock_context(exclusive: bool = False):
 
 def _read_pending_changes_unlocked() -> dict:
     """Read pending changes from disk while caller holds the pending lock."""
-    if not os.path.exists(PENDING_CHANGES_FILE):
-        return {}
-
     try:
         with open(PENDING_CHANGES_FILE, 'r', encoding='utf-8') as handle:
             payload = json_module.load(handle)
-        return payload if isinstance(payload, dict) else {}
-    except (json_module.JSONDecodeError, OSError, TypeError):
+    except FileNotFoundError:
         return {}
+    if not isinstance(payload, dict) or any(
+        not isinstance(entry, dict) or 'value' not in entry for entry in payload.values()
+    ):
+        raise ValueError('Invalid pending changes')
+    return payload
 
 
 def _write_pending_changes_unlocked(changes: dict):
@@ -1611,25 +1711,42 @@ def track_setting_changes_bulk(changes: dict):
     if not changes:
         return
 
-    try:
-        with _pending_changes_lock_context(exclusive=True):
-            pending_changes = _read_pending_changes_unlocked()
-            ts = time.time()
-            for field, value in changes.items():
-                pending_changes[field] = {
-                    'value': value,
-                    'timestamp': ts
-                }
-            _write_pending_changes_unlocked(pending_changes)
-    except Exception as e:
-        print(f"Error tracking pending changes: {e}")
+    safe_changes = _redact_setting_values(changes)
+    with _pending_changes_lock_context(exclusive=True):
+        pending_changes = _read_pending_changes_unlocked()
+        ts = time.time()
+        for field, value in safe_changes.items():
+            pending_changes[field] = {
+                'value': value,
+                'timestamp': ts,
+                'revision': uuid.uuid4().hex,
+            }
+        _write_pending_changes_unlocked(pending_changes)
+
+
+def _pending_tracking_failure(tracked=False):
+    """Acknowledge persistence without claiming restart tracking succeeded."""
+    WEB_LOGGER.warning('Settings persisted but pending change tracking or reading failed')
+    response = jsonify({'success': False, 'saved': True, 'pending_tracked': tracked,
+                        'error': 'Settings were saved, but restart tracking could not be confirmed. '
+                                 'Check the web service and restart the camera service manually.'})
+    response.headers['Cache-Control'] = 'no-store'
+    return response, 500
+
+
+def _redact_setting_values(changes):
+    """Protect legacy pending entries as well as current schema password fields."""
+    schema = settings_manager.get_ui_schema()
+    return {field: ('<redacted>' if field not in schema or
+                    _is_sensitive_setting(field, schema[field]) else value)
+            for field, value in changes.items()}
 
 def get_pending_changes():
     """Get list of pending changes"""
     pending_changes = load_pending_changes()
     return {
         'count': len(pending_changes),
-        'changes': {k: v['value'] for k, v in pending_changes.items()}
+        'changes': _redact_setting_values({k: v['value'] for k, v in pending_changes.items()})
     }
 
 def clear_pending_changes():
@@ -1645,21 +1762,45 @@ def clear_pending_changes():
         print(f"Error clearing pending changes: {e}")
 
 
+def clear_pending_snapshot(snapshot):
+    """Remove only entries unchanged since the restart request's snapshot."""
+    with _pending_changes_lock_context(exclusive=True):
+        pending = _read_pending_changes_unlocked()
+        for field, entry in snapshot.items():
+            if field in pending and pending[field] == entry:
+                del pending[field]
+        if pending:
+            _write_pending_changes_unlocked(pending)
+        elif os.path.exists(PENDING_CHANGES_FILE):
+            os.remove(PENDING_CHANGES_FILE)
+
+
 @app.route("/api/settings/pending")
 def get_pending_settings():
-    """Get current pending changes"""
-    return jsonify(get_pending_changes())
+    """Report tracked changes and whether a restart request is still queued."""
+    try:
+        pending = get_pending_changes()
+        pending['restart_requested'] = _is_restart_request_pending()
+        response = jsonify(pending)
+    except Exception:
+        WEB_LOGGER.warning('Unable to read pending settings')
+        response = jsonify({'error': 'Unable to read pending settings'})
+        response.status_code = 500
+    response.headers['Cache-Control'] = 'no-store'
+    return response
 
 
 @app.route("/api/service/apply-and-restart", methods=["POST"])
 def apply_and_restart():
-    """Apply all changes and restart the camera service"""
+    """Request a restart for a snapshot of persisted setting changes."""
     action_name = 'apply-and-restart'
     started_at = time.perf_counter()
     outcome = 'error'
     try:
         with _service_action_lock_context('apply-and-restart', timeout_seconds=2.0):
-            changes = get_pending_changes()
+            snapshot = load_pending_changes()
+            changes = {'count': len(snapshot),
+                       'changes': _redact_setting_values({field: entry['value'] for field, entry in snapshot.items()})}
 
             if changes['count'] == 0:
                 if _is_restart_request_pending():
@@ -1668,52 +1809,60 @@ def apply_and_restart():
                         'success': True,
                         'message': 'Restart already requested and pending',
                         'action': 'restart',
+                        'restart_requested': True,
                         'coalesced': True,
+                        'changes_requested': {},
+                        # Compatibility alias: this does not confirm activation.
                         'changes_applied': {}
                     })
                 outcome = 'success'
                 return jsonify({
                     'success': True,
-                    'message': 'No pending changes to apply',
-                    'action': 'none'
+                    'message': 'No pending changes to request a restart for',
+                    'action': 'none',
+                    'restart_requested': False,
                 })
 
-            # Refresh in-memory view from disk before requesting service restart.
-            # Pending changes are informational only and must not overwrite persisted settings.
-            settings_manager.load_user_settings()
+            # Keep the consumer from removing the request between the check and
+            # snapshot clearing. It uses this same lock before consuming.
+            with _restart_request_lock_context(exclusive=True):
+                coalesced = os.path.exists(RESTART_REQUEST_FILE)
+                if not coalesced:
+                    _write_restart_request_unlocked('restart_service')
+                clear_pending_snapshot(snapshot)
 
-            # All setting changes are restart-only by policy.
-            if _is_restart_request_pending():
-                clear_pending_changes()
+            if coalesced:
                 outcome = 'coalesced'
                 return jsonify({
                     'success': True,
                     'message': 'Restart already requested and pending',
                     'action': 'restart',
+                    'restart_requested': True,
                     'coalesced': True,
+                    'changes_requested': changes['changes'],
+                    # Compatibility alias: this does not confirm activation.
                     'changes_applied': changes['changes']
                 })
 
-            _write_restart_request("restart_service")
-
-            restart_message = f'Applied {changes["count"]} changes and requested full service restart'
-
-            # Clear pending changes after successful persistence + reload request write.
-            clear_pending_changes()
+            restart_message = f'Restart requested for {changes["count"]} changed setting(s)'
 
             outcome = 'success'
             return jsonify({
                 'success': True,
                 'message': restart_message,
                 'action': 'restart',
+                'restart_requested': True,
+                'changes_requested': changes['changes'],
+                # Compatibility alias: this does not confirm activation.
                 'changes_applied': changes['changes']
             })
     except TimeoutError:
         outcome = 'busy'
         return jsonify({'error': 'Another service action is already in progress'}), 409
-    except Exception as e:
+    except Exception:
         outcome = 'error'
-        return jsonify({'error': str(e)}), 500
+        WEB_LOGGER.warning('Unable to request settings restart')
+        return jsonify({'error': 'Unable to request settings restart'}), 500
     finally:
         _record_service_action_metric(
             action_name,
@@ -2052,14 +2201,7 @@ def settings_debug():
             
             if os.path.exists(user_file):
                 debug_info['user_file_writable'] = os.access(user_file, os.W_OK)
-                with open(user_file, 'r') as f:
-                    content = f.read()
-                    debug_info['user_file_size'] = len(content)
-                    # Only include first part to avoid large responses
-                    if len(content) > 300:
-                        debug_info['user_file_content'] = content[:300] + "..."
-                    else:
-                        debug_info['user_file_content'] = content
+                debug_info['user_file_size'] = os.path.getsize(user_file)
             
         except Exception as e:
             debug_info['file_info_error'] = str(e)

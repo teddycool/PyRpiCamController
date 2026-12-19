@@ -299,6 +299,7 @@ Released: {datetime.now().strftime('%Y-%m-%d')}
             ".venv", 
             ".log",
             "user_settings.json",
+            "Settings/.settings-",
             "secrets.php",
             "credential",
             "secret",
@@ -311,6 +312,8 @@ Released: {datetime.now().strftime('%Y-%m-%d')}
         ]
 
         def _tar_filter(tarinfo):
+            if package_type == "ota" and tarinfo.name == "CamController/hwconfig.py":
+                return None
             for excl in exclude_patterns:
                 if excl in tarinfo.name:
                     return None

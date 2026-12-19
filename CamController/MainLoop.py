@@ -13,6 +13,7 @@ import fcntl
 from pathlib import Path
 import subprocess
 import shutil
+import socket
 import threading
 import time
 from typing import Any
@@ -25,6 +26,7 @@ from CamStates import PostState
 from CamStates import StreamState
 from CamStates.state_names import StateName
 from Connectivity import cpuserial
+from Connectivity import TelemetryMQTT
 from IO import Display
 from IO import Light
 from IO import CpuTempMonitor
@@ -149,6 +151,7 @@ class MainLoop:
               
         self._cputempmonitor = CpuTempMonitor.CpuTempMonitor()
         self._cputemp = self._cputempmonitor.get_cpu_temperature()
+        self._last_cpu_temp_read = time.monotonic() if self._cputemp is not None else None
         logger.info("CPU temperature monitor initialized: %s°C", self._cputemp)
         
         # Initialize DS18B20 temperature sensor if configured
@@ -160,15 +163,18 @@ class MainLoop:
                 logger.info("Attempting to initialize DS18B20 on pin %s...", ds18b20_pin)
                 self._ds18b20tempmonitor = DS18B20TempMonitor.DS18B20TempMonitor(ds18b20_pin)
                 self._ds18b20temp = self._ds18b20tempmonitor.get_temperature()
+                self._last_ds18b20_temp_read = time.monotonic() if self._ds18b20temp is not None else None
                 logger.info("DS18B20 sensor initialized on pin %s, initial reading: %s", ds18b20_pin, self._ds18b20temp)
             except Exception as e:
                 logger.error("Failed to initialize DS18B20 sensor: %s", str(e))
                 self._ds18b20tempmonitor = None
                 self._ds18b20temp = None
+                self._last_ds18b20_temp_read = None
         else:
             logger.info("DS18B20 sensor not configured (pin is None)")
             self._ds18b20tempmonitor = None
             self._ds18b20temp = None
+            self._last_ds18b20_temp_read = None
 
         
         # Setup IO, these settings are NOT configurable from backend but hardware dependent
@@ -244,6 +250,7 @@ class MainLoop:
         self._initState = InitState.InitState()
         self._postState = PostState.PostState()
         self._streamState = StreamState.StreamState()
+        self._telemetry_sender = None
         
         self.states = {
             StateName.INIT: self._initState,
@@ -274,6 +281,7 @@ class MainLoop:
             self.set_state(StateName.INIT)
 
         self._emit_startup_metrics()
+        self._start_telemetry_sender()
         
     def update(self):
         now = time.time()
@@ -288,6 +296,7 @@ class MainLoop:
             temp_reading = self._cputempmonitor.get_cpu_temperature()
             if temp_reading is not None:
                 self._cputemp = temp_reading
+                self._last_cpu_temp_read = time.monotonic()
                 logger.debug("Current CPU-temperature: %s", str(self._cputemp))
                 if self._cputemp > self._settings.get("Limits.maxcputemp"):
                     logger.error("Critical CPU-temperature: %s", str(self._cputemp))
@@ -303,6 +312,7 @@ class MainLoop:
             temp = self._ds18b20tempmonitor.get_temperature()
             if temp is not None:
                 self._ds18b20temp = temp
+                self._last_ds18b20_temp_read = time.monotonic()
                 logger.debug("DS18B20 temperature: %.1f°C", temp)
             else:
                 logger.warning("Failed to read DS18B20 temperature")
@@ -465,6 +475,91 @@ class MainLoop:
 
         return snapshot
 
+    @staticmethod
+    def _resolution_pair(value):
+        if isinstance(value, (tuple, list)) and len(value) == 2:
+            try:
+                width, height = int(value[0]), int(value[1])
+                if width > 0 and height > 0:
+                    return [width, height]
+            except (TypeError, ValueError):
+                pass
+        return None
+
+    def _collect_mqtt_snapshot(self) -> dict[str, Any]:
+        """Build caller-owned telemetry data; unavailable or stale readings are null."""
+        settings = self._settings
+        current_state = getattr(self, "_currentstate", None)
+        state_metrics = {}
+        if current_state is not None:
+            try:
+                state_metrics = current_state.get_metrics() if hasattr(current_state, "get_metrics") else {}
+            except Exception:
+                logger.debug("Unable to collect state metrics for MQTT telemetry")
+        stream_metrics = state_metrics.get("stream", {}) if isinstance(state_metrics, dict) else {}
+        if not isinstance(stream_metrics, dict):
+            stream_metrics = {}
+
+        now = time.monotonic()
+        cpu_temp = self._cputemp if self._last_cpu_temp_read is not None and now - self._last_cpu_temp_read <= 180 else None
+        environment_temp = (
+            self._ds18b20temp
+            if self._last_ds18b20_temp_read is not None and now - self._last_ds18b20_temp_read <= 180
+            else None
+        )
+        mode = str(settings.get("Mode", "Cam")).strip().lower()
+        try:
+            cpu_load_1m = os.getloadavg()[0]
+        except (AttributeError, OSError):
+            cpu_load_1m = None
+        url_publish = settings.get("Cam.publishers.url.publish", False)
+        file_publish = settings.get("Cam.publishers.file.publish", False)
+        recorder_enabled = settings.get("Cam.publishers.recorder.publish", False)
+        youtube_enabled = settings.get("Cam.publishers.youtube.publish", False)
+
+        return {
+            "device": {
+                "hostname": socket.gethostname(),
+                "rpi_type": self._hardware_config.get("RpiBoard"),
+                "camera_type": self._hardware_config.get("CamChip"),
+            },
+            "system": {
+                "cpu_temp_c": cpu_temp,
+                "environment_temp_c": environment_temp,
+                "cpu_load_1m": cpu_load_1m,
+            },
+            "mode": mode,
+            "camera": {
+                "remote_image_publish_enabled": bool(url_publish or file_publish),
+                "resolution_px": self._resolution_pair(settings.get("Cam.resolution", None)),
+                "interval_seconds": settings.get("Cam.timeslot", None),
+            },
+            "stream": {
+                "resolution_px": self._resolution_pair(settings.get("Stream.resolution", None)),
+                "actual_fps": stream_metrics.get("actual_fps") if mode == "stream" else None,
+                "recording_enabled": bool(recorder_enabled),
+                "youtube_live_enabled": bool(youtube_enabled),
+            },
+        }
+
+    def _start_telemetry_sender(self):
+        """Start optional MQTT publishing without blocking camera startup."""
+        if not self._settings.get("TelemetryMQTT.enabled", False):
+            return
+        try:
+            config = TelemetryMQTT.config_from_settings(self._settings, hardware_config=self._hardware_config)
+            storage_location = self._settings.get("Cam.publishers.file.location", "/")
+            disk_path = storage_location if os.path.isdir(storage_location) else os.path.dirname(storage_location) or "/"
+            if not os.path.isdir(disk_path):
+                disk_path = "/"
+            sampler = TelemetryMQTT.SystemSampler(disk_path=disk_path)
+            sender = TelemetryMQTT.TelemetrySender(config, self._collect_mqtt_snapshot, sampler=sampler)
+            if sender.start():
+                self._telemetry_sender = sender
+                logger.info("Home Assistant MQTT telemetry sender started")
+        except (TypeError, ValueError, OSError):
+            logger.warning("Home Assistant MQTT telemetry configuration is invalid")
+
     def _emit_startup_metrics(self) -> None:
         try:
             payload = self._collect_metrics_snapshot()
@@ -566,6 +661,10 @@ class MainLoop:
 
     def stop(self):
         logger.info("Mainloop stopped")
+        telemetry_sender = getattr(self, "_telemetry_sender", None)
+        if telemetry_sender is not None:
+            telemetry_sender.stop(timeout=2.0)
+            self._telemetry_sender = None
         current_state = getattr(self, "_currentstate", None)
         if current_state is not None:
             try:

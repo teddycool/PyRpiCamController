@@ -1558,6 +1558,24 @@ The project is licensed under GNU GPLv3, check the LICENSE file for details.
                 </div>
             </div>
             {% else %}
+            {% if current_level == 'advanced' %}
+            <div class="section">
+                <h2 class="section-title">Home Assistant MQTT credentials and discovery</h2>
+                <div class="section-content">
+                    <div class="form-group">
+                        <label for="mqttBrokerPassword">Broker password</label>
+                        <div class="description">Stored separately with owner-only file permissions. The saved value is never returned to or displayed by this page. Leave blank to keep the current password.</div>
+                        <input type="password" id="mqttBrokerPassword" autocomplete="new-password">
+                    </div>
+                    <div style="display:flex;gap:10px;flex-wrap:wrap;">
+                        <button type="button" class="metrics-refresh-button" id="saveMqttPasswordBtn">Save password</button>
+                        <button type="button" class="metrics-refresh-button" id="clearMqttPasswordBtn">Clear password</button>
+                        <button type="button" class="metrics-refresh-button" id="publishMqttDiscoveryBtn">Publish Home Assistant discovery</button>
+                    </div>
+                    <div id="mqttActionStatus" role="status" aria-live="polite" style="margin-top:12px;"></div>
+                </div>
+            </div>
+            {% endif %}
             {% for section_name, section_fields in grouped_schema.items() %}
             <div class="section">
                 <h2 class="section-title">{{ section_name }}</h2>
@@ -1572,14 +1590,16 @@ The project is licensed under GNU GPLv3, check the LICENSE file for details.
                         <div class="device-actions-status" id="wbCalibrationStatus" style="margin-top: 10px;">Ready for white balance calibration.</div>
                     </div>
                     {% endif %}
-                    <div class="form-group">
+                    {% set field_lower = field_path|lower %}
+                    {% set sensitive = field_info.type == 'password' or 'password' in field_lower or 'passwd' in field_lower or 'secret' in field_lower or 'token' in field_lower or 'api_key' in field_lower or 'apikey' in field_lower or 'stream_key' in field_lower %}
+                    <div class="form-group settings-field" data-field="{{ field_path }}" data-type="{{ field_info.type }}" data-sensitive="{{ 'true' if sensitive else 'false' }}"{% if not sensitive %} data-baseline="{{ current_values[field_path]|tojson|forceescape }}"{% endif %}>
                         <label for="{{ field_path }}">{{ field_info.name }}</label>
                         
                         {% if field_info.description %}
                         <div class="description">{{ field_info.description }}</div>
                         {% endif %}
                         
-                        {% set current_value = current_values[field_path] %}
+                        {% set current_value = none if sensitive else current_values[field_path] %}
                         {% set is_readonly = field_info.get('readonly', false) %}
                         
                         {% if field_info.type == 'bool' %}
@@ -1598,7 +1618,7 @@ The project is licensed under GNU GPLv3, check the LICENSE file for details.
                                 {% set option_value = option|tojson if option is sequence and option is not string else option %}
                                 {% set display_text = (option[0] ~ " × " ~ option[1]) if (option is sequence and option is not string and option|length == 2) else option %}
                                 {% set current_value_json = current_value|tojson if current_value is sequence and current_value is not string else current_value %}
-                                <option value="{{ option_value }}" 
+                                <option value="{{ option_value|forceescape }}"
                                         {% if current_value_json == option_value %}selected{% endif %}>
                                     {{ display_text }}
                                 </option>
@@ -1618,13 +1638,14 @@ The project is licensed under GNU GPLv3, check the LICENSE file for details.
                             <input type="{% if field_info.type == 'password' %}password{% elif field_info.type == 'int' or field_info.type == 'float' %}number{% else %}text{% endif %}" 
                                    id="{{ field_path }}" 
                                    name="{{ field_path }}" 
-                                   value="{{ current_value if current_value is not none else '' }}"
+                                   value="{{ current_value if not sensitive and current_value is not none else '' }}"
                                    {% if is_readonly %}readonly class="readonly-field"{% endif %}
                                    {% if field_info.type == 'float' %}step="any"{% endif %}
                                    {% if field_info.get('min') is not none %}min="{{ field_info.min }}"{% endif %}
                                    {% if field_info.get('max') is not none %}max="{{ field_info.max }}"{% endif %}>
                         {% endif %}
                         
+                        <div class="field-save-status" role="status" aria-live="polite"></div>
                         {% if field_info.get('min') is not none or field_info.get('max') is not none %}
                         <div class="validation-info">
                             {% if field_info.get('min') is not none and field_info.get('max') is not none %}
@@ -1650,7 +1671,7 @@ The project is licensed under GNU GPLv3, check the LICENSE file for details.
                     <div class="changes-status" id="changesStatus">
                         <div class="status-indicator">
                             <span class="status-light" id="changesStatusLight"></span>
-                            <span id="changesStatusText">{{ i18n.get('apply', {}).get('all_active', 'All settings are active - no restart needed') }}</span>
+                            <span id="changesStatusText">Checking pending changes…</span>
                         </div>
                     </div>
                     
@@ -1665,7 +1686,7 @@ The project is licensed under GNU GPLv3, check the LICENSE file for details.
                         </button>
                         <p class="apply-info">
                             <small>
-                                <strong>{{ i18n.get('apply', {}).get('restart_label', 'ℹ️ Service restart:') }}</strong> {{ i18n.get('apply', {}).get('restart_desc', 'Applies all settings changes.') }}<br>
+                                <strong>{{ i18n.get('apply', {}).get('restart_label', 'ℹ️ Service restart:') }}</strong> Requests a restart; activation is not verified here.<br>
                                 {{ i18n.get('apply', {}).get('restart_interrupt', 'Camera functions will be briefly interrupted during restart.') }}
                             </small>
                         </p>
@@ -1790,6 +1811,7 @@ The project is licensed under GNU GPLv3, check the LICENSE file for details.
             setInterval(updateStreamStatus, 10000);
             setInterval(updateTemperatureStatus, 10000);
             setInterval(updatePendingChanges, 10000);
+            setInterval(refreshSettings, 10000);
             setInterval(refreshCameraServiceState, 10000);
         });
 
@@ -2509,193 +2531,288 @@ The project is licensed under GNU GPLv3, check the LICENSE file for details.
             if (calibrateButton) calibrateButton.disabled = disabled;
         }
 
-        // Auto-save functionality with change tracking
-        
+        // A rendered baseline belongs to the displayed value, not to a later GET.
+        const settingsFields = new Map();
+        const savesInFlight = new Set();
+        let applyingSettings = false;
+        let pendingStatus = null;
+        let pendingRequestId = 0;
+        let refreshRequestId = 0;
+        let applyError = '';
+        let refreshError = false;
+
         function setupAutoSave() {
-            const inputs = document.querySelectorAll('input:not([readonly]), select:not([disabled])');
-            inputs.forEach(input => {
-                input.addEventListener('change', function() {
-                    autoSave(this);
+            document.querySelectorAll('.settings-field').forEach(group => {
+                const field = group.querySelector('input, select, textarea');
+                const state = {
+                    field, group, sensitive: group.dataset.sensitive === 'true',
+                    baseline: group.dataset.sensitive === 'true' ? undefined : JSON.parse(group.dataset.baseline),
+                    dirty: false, error: false, conflict: false, latest: undefined,
+                    revision: 0, editRevision: 0, queue: Promise.resolve(), queued: 0
+                };
+                settingsFields.set(group.dataset.field, state);
+                if (field.disabled || field.readOnly) return;
+                field.addEventListener('input', () => {
+                    applyError = '';
+                    state.dirty = true;
+                    state.revision++;
+                    state.editRevision++;
+                    renderPendingStatus();
                 });
+                field.addEventListener('change', () => autoSave(state));
             });
-        }
-        
-        function autoSave(field) {
-            const value = getInputValue(field);
-            console.log('Auto-saving field:', field.name, 'value:', value, 'type:', typeof value);
-            
-            fetch('/api/settings/update', {
-                method: 'POST',
-                headers: {
-                    'Content-Type': 'application/json'
-                },
-                body: JSON.stringify({
-                    field: field.name,
-                    value: value
-                })
-            })
-            .then(response => {
-                console.log('Response status:', response.status);
-                if (response.ok) {
-                    // Visual feedback - flash green
-                    field.style.backgroundColor = '#d4edda';
-                    setTimeout(() => {
-                        field.style.backgroundColor = '';
-                    }, 1000);
-                    
-                    console.log('Settings saved successfully:', field.name, value);
-                    
-                    // Update pending changes
-                    updatePendingChanges();
-                } else {
-                    console.error('Auto-save failed for', field.name, 'Status:', response.status);
-                    response.text().then(text => console.error('Error details:', text));
-                }
-            })
-            .catch(error => {
-                console.error('Auto-save error:', error);
-            });
+            refreshSettings();
         }
 
-        function getInputValue(field) {
-            if (field.type === 'checkbox') {
-                return field.checked;
-            } else if (field.type === 'number') {
-                return parseFloat(field.value) || 0;
-            } else if (field.tagName === 'SELECT') {
-                // For select fields, check if the value looks like a JSON array
-                const value = field.value || '';
-                if (value.startsWith('[') && value.endsWith(']')) {
-                    // This is likely an array enum (like resolution), return as-is for JSON parsing
-                    return value;
-                } else {
-                    return value;
+        function getInputValue(state) {
+            const field = state.field;
+            if (field.type === 'checkbox') return field.checked;
+            if (field.type === 'number') {
+                if (field.value.trim() === '' || !field.validity.valid || !Number.isFinite(Number(field.value))) {
+                    throw new Error('Invalid number');
                 }
-            } else {
-                return field.value || '';
+                return Number(field.value);
             }
+            if (state.group.dataset.type === 'tuple') {
+                const text = field.value.trim();
+                if (text.startsWith('[')) return JSON.parse(text);
+                if (!text) throw new Error('Invalid tuple');
+                return text.split(',').map(part => {
+                    const item = part.trim();
+                    if (!item) throw new Error('Invalid tuple');
+                    return Number.isFinite(Number(item)) ? Number(item) : item;
+                });
+            }
+            if (state.group.dataset.type === 'enum' && field.value.startsWith('[')) {
+                try { return JSON.parse(field.value); } catch (_) { /* A literal enum value. */ }
+            }
+            return field.value;
         }
-        // Update pending changes display
-        async function updatePendingChanges() {
+
+        function setInputValue(state, value) {
+            const field = state.field;
+            if (field.type === 'checkbox') field.checked = Boolean(value);
+            else if (Array.isArray(value)) {
+                if (field.tagName === 'SELECT') {
+                    const option = Array.from(field.options).find(item => {
+                        try { return JSON.stringify(JSON.parse(item.value)) === JSON.stringify(value); }
+                        catch (_) { return false; }
+                    });
+                    if (option) field.value = option.value;
+                } else field.value = value.join(', ');
+            } else field.value = value == null ? '' : String(value);
+        }
+
+        function setFieldStatus(state, message, conflict = false) {
+            const status = state.group.querySelector('.field-save-status');
+            status.textContent = message;
+            status.style.color = message ? 'var(--danger-color)' : '';
+            if (!conflict) return;
+            const latest = document.createElement('button');
+            latest.type = 'button';
+            latest.textContent = 'Use latest';
+            latest.addEventListener('click', () => {
+                applyError = '';
+                state.baseline = state.latest;
+                setInputValue(state, state.latest);
+                state.conflict = state.error = state.dirty = false;
+                state.revision++;
+                setFieldStatus(state, '');
+                renderPendingStatus();
+            });
+            const mine = document.createElement('button');
+            mine.type = 'button';
+            mine.textContent = 'Keep mine';
+            mine.addEventListener('click', () => {
+                state.baseline = state.latest;
+                state.conflict = false;
+                setFieldStatus(state, 'Saving…');
+                autoSave(state);
+            });
+            status.appendChild(document.createTextNode(' '));
+            status.appendChild(latest);
+            status.appendChild(document.createTextNode(' '));
+            status.appendChild(mine);
+        }
+
+        function autoSave(state) {
+            applyError = '';
+            state.dirty = true;
+            state.revision++;
+            state.editRevision++;
+            if (state.conflict) {
+                renderPendingStatus();
+                return;
+            }
+            let value;
             try {
-                const response = await fetch('/api/settings/pending');
-                const data = await response.json();
-                const changes = Object.keys(data.changes);
-                
-                const statusDiv = document.querySelector('.changes-status');
-                const statusLight = document.getElementById('changesStatusLight');
-                const statusText = document.getElementById('changesStatusText');
-                const pendingDiv = document.getElementById('pendingChangesList');
-                const applyButton = document.getElementById('applyRestartBtn');
-                
-                if (changes.length > 0) {
-                    // Show pending changes
-                    statusLight.className = 'status-light stopped';
-                    statusText.textContent = t('js.pending_changed', '{count} setting(s) changed - restart needed to apply').replace('{count}', String(changes.length));
-                    
-                    // Update changes list
-                    const changesList = document.getElementById('changesList');
-                    changesList.innerHTML = '';
-                    changes.forEach(change => {
-                        const li = document.createElement('li');
-                        li.textContent = `${change} = ${data.changes[change]}`;
-                        changesList.appendChild(li);
-                    });
-                    
-                    pendingDiv.style.display = 'block';
-                    applyButton.disabled = false;
-                } else {
-                    // No pending changes
-                    statusLight.className = 'status-light running';
-                    statusText.textContent = t('apply.all_active', 'All settings are active - no restart needed');
-                    pendingDiv.style.display = 'none';
-                    applyButton.disabled = true;
-                }
-            } catch (error) {
-                console.error('Error updating pending changes:', error);
+                value = getInputValue(state);
+            } catch (_) {
+                state.error = true;
+                setFieldStatus(state, 'Invalid value. Correct it before applying.');
+                renderPendingStatus();
+                return;
             }
-        }
-
-        // Apply changes and restart service
-        async function applyAndRestart() {
-            const activeElement = document.activeElement;
-            if (activeElement && (activeElement.tagName === 'INPUT' || activeElement.tagName === 'SELECT' || activeElement.tagName === 'TEXTAREA')) {
-                activeElement.blur();
-                await new Promise(resolve => setTimeout(resolve, 150));
-            }
-
-            // Ensure Mode is persisted right before restart (defensive sync in case autosave missed it).
-            const modeField = document.getElementById('Mode');
-            if (modeField) {
-                try {
-                    const modeResponse = await fetch('/api/settings/update', {
-                        method: 'POST',
-                        headers: {
-                            'Content-Type': 'application/json'
-                        },
-                        body: JSON.stringify({
-                            field: 'Mode',
-                            value: getInputValue(modeField)
-                        })
-                    });
-
-                    if (!modeResponse.ok) {
-                        const modeError = await modeResponse.text();
-                        console.error('Mode sync failed before restart:', modeError);
-                        alert(t('js.mode_save_failed', 'Could not save Mode before restart. Please try again.'));
-                        return;
-                    }
-                } catch (syncError) {
-                    console.error('Mode sync request failed before restart:', syncError);
-                    alert(t('js.mode_save_failed_connection', 'Could not save Mode before restart. Please check connection and try again.'));
+            const revision = state.editRevision;
+            state.queued++;
+            const promise = state.queue.then(async () => {
+                if (state.conflict) return;
+                // The baseline can advance while an earlier save is in flight.
+                if (!state.sensitive && JSON.stringify(value) === JSON.stringify(state.baseline)) {
+                    if (state.editRevision === revision) state.dirty = state.error = false;
+                    if (!state.error) setFieldStatus(state, '');
                     return;
                 }
-            }
-
-            const button = document.getElementById('applyRestartBtn');
-            const statusLight = document.getElementById('changesStatusLight');
-            const statusText = document.getElementById('changesStatusText');
-            
-            button.disabled = true;
-            button.className = 'apply-button applying';
-            button.textContent = t('js.applying_changes', 'Applying Changes...');
-            
-            statusLight.className = 'status-light';
-            statusText.textContent = t('js.applying_restart', 'Applying changes and restarting service...');
-            
-            try {
-                const response = await fetch('/api/service/apply-and-restart', {
-                    method: 'POST'
-                });
-                let data = null;
+                const payload = {field: state.field.name, value};
+                if (!state.sensitive) payload.expected = state.baseline;
                 try {
-                    data = await response.json();
-                } catch (e) {
-                    data = null;
+                    const response = await fetch('/api/settings/update', {
+                        method: 'POST', headers: {'Content-Type': 'application/json'},
+                        body: JSON.stringify(payload)
+                    });
+                    const data = await response.json();
+                    if (response.status === 409 && !state.sensitive && Object.prototype.hasOwnProperty.call(data, 'current')) {
+                        state.conflict = state.error = true;
+                        state.latest = data.current;
+                        setFieldStatus(state, 'This setting changed elsewhere. Choose how to resolve the conflict.', true);
+                    } else if (!response.ok || !data.success) {
+                        state.error = true;
+                        setFieldStatus(state, data.saved
+                            ? 'Settings were saved, but restart tracking could not be confirmed. Check the web service and restart the camera service manually.'
+                            : 'Save failed. Change the field to retry.');
+                    } else {
+                        if (!state.sensitive) state.baseline = data.value;
+                        if (state.editRevision === revision) {
+                            state.dirty = false;
+                            if (state.sensitive) state.field.value = '';
+                            state.error = false;
+                            setFieldStatus(state, '');
+                        }
+                        state.revision++;
+                        updatePendingChanges();
+                    }
+                } catch (_) {
+                    state.error = true;
+                    setFieldStatus(state, 'Save failed. Check the connection and change the field to retry.');
                 }
-                
-                if (response.ok) {
-                    statusText.textContent = apiText(data, 'message', t('js.apply_success', 'Changes applied successfully - service restart requested...'));
-                    // Wait briefly for running service to apply new settings
-                    setTimeout(() => {
-                        location.reload();
-                    }, 3000);
-                } else {
-                    statusText.textContent = apiText(data, 'error', apiText(data, 'message', t('js.apply_failed', 'Failed to apply changes - please try again')));
-                    resetApplyButton();
-                }
-            } catch (error) {
-                statusText.textContent = t('js.apply_error', 'Error applying changes - please try again');
-                console.error('Apply and restart error:', error);
-                resetApplyButton();
+            }).finally(() => {
+                state.queued--;
+                savesInFlight.delete(promise);
+                renderPendingStatus();
+            });
+            state.queue = promise;
+            savesInFlight.add(promise);
+            renderPendingStatus();
+            return promise;
+        }
+
+        async function refreshSettings() {
+            if (!settingsFields.size) return;
+            const id = ++refreshRequestId;
+            const revisions = new Map(Array.from(settingsFields, ([name, state]) => [name, state.revision]));
+            try {
+                const response = await fetch('/api/settings/current', {cache: 'no-store'});
+                if (!response.ok) throw new Error('Refresh failed');
+                const data = await response.json();
+                if (id !== refreshRequestId) return;
+                if (!data.values || typeof data.values !== 'object') throw new Error('Invalid settings response');
+                refreshError = false;
+                settingsFields.forEach((state, name) => {
+                    if (state.sensitive || state.dirty || state.error || state.conflict || state.queued ||
+                        state.revision !== revisions.get(name) || document.activeElement === state.field ||
+                        !Object.prototype.hasOwnProperty.call(data.values, name)) return;
+                    state.baseline = data.values[name];
+                    setInputValue(state, state.baseline);
+                    state.revision++;
+                });
+                renderPendingStatus();
+            } catch (_) {
+                // The rendered baseline remains valid for CAS; a later refresh will retry.
+                if (id !== refreshRequestId) return;
+                refreshError = true;
+                renderPendingStatus();
             }
         }
 
-        function resetApplyButton() {
+        function renderPendingStatus() {
             const button = document.getElementById('applyRestartBtn');
-            button.className = 'apply-button';
-            button.textContent = t('apply.button', '🔄 Apply Changes & Restart Service');
-            updatePendingChanges(); // Refresh status
+            const text = document.getElementById('changesStatusText');
+            const light = document.getElementById('changesStatusLight');
+            const blocked = Array.from(settingsFields.values()).some(state => state.dirty || state.error || state.conflict);
+            const changes = pendingStatus ? Object.keys(pendingStatus.changes || {}) : [];
+            button.disabled = applyingSettings || !pendingStatus || changes.length === 0;
+            light.className = 'status-light' + (changes.length ? ' stopped' : '');
+            if (applyingSettings) text.textContent = 'Waiting for saves and requesting restart…';
+            else if (applyError) text.textContent = applyError;
+            else if (blocked) text.textContent = 'Unsaved, invalid, or conflicting edits must be resolved before restart.';
+            else if (refreshError) text.textContent = 'Could not refresh settings. Displayed values may be out of date.';
+            else if (!pendingStatus) text.textContent = 'Could not check pending settings.';
+            else if (pendingStatus.restart_requested) text.textContent = changes.length
+                ? 'Restart requested; additional settings are pending. Activation is not verified.'
+                : 'Restart requested. Activation is not verified.';
+            else if (changes.length) text.textContent = `${changes.length} setting(s) pending a restart request.`;
+            else text.textContent = 'No tracked settings changes pending. Activation is not verified.';
+            const list = document.getElementById('changesList');
+            list.textContent = '';
+            changes.forEach(name => {
+                const li = document.createElement('li');
+                li.textContent = name; // Pending responses may contain secrets.
+                list.appendChild(li);
+            });
+            document.getElementById('pendingChangesList').style.display = changes.length ? 'block' : 'none';
+        }
+
+        async function updatePendingChanges() {
+            const id = ++pendingRequestId;
+            try {
+                const response = await fetch('/api/settings/pending', {cache: 'no-store'});
+                if (!response.ok) throw new Error('Pending request failed');
+                const data = await response.json();
+                if (id !== pendingRequestId) return;
+                pendingStatus = data;
+            } catch (_) {
+                if (id !== pendingRequestId) return;
+                pendingStatus = null;
+            }
+            renderPendingStatus();
+        }
+
+        async function applyAndRestart() {
+            if (applyingSettings) return;
+            applyingSettings = true;
+            applyError = '';
+            // Blurring synchronously fires the browser's change event, which registers its promise.
+            const active = document.activeElement;
+            if (active && Array.from(settingsFields.values()).some(state => state.field === active)) active.blur();
+            renderPendingStatus();
+            try {
+                while (savesInFlight.size) await Promise.all(Array.from(savesInFlight));
+                if (Array.from(settingsFields.values()).some(state => state.dirty || state.error || state.conflict || state.queued)) {
+                    applyError = 'Cannot request restart: resolve unsaved or conflicting edits first.';
+                    return;
+                }
+                // Prevent a new edit between the final check and the restart request.
+                const editable = Array.from(settingsFields.values()).map(state => state.field)
+                    .filter(field => !field.disabled && !field.readOnly);
+                editable.forEach(field => field.disabled = true);
+                try {
+                    const response = await fetch('/api/service/apply-and-restart', {method: 'POST'});
+                    const data = await response.json();
+                    if (!response.ok || !data.success) {
+                        applyError = 'Restart request failed. Please try again.';
+                    } else {
+                        pendingStatus = {changes: {}, restart_requested: Boolean(data.restart_requested)};
+                    }
+                } finally {
+                    editable.forEach(field => field.disabled = false);
+                }
+            } catch (_) {
+                applyError = 'Restart request failed. Check the connection and try again.';
+            } finally {
+                applyingSettings = false;
+                renderPendingStatus();
+                updatePendingChanges();
+            }
         }
 
         // --- Docs Tab ---
@@ -3302,6 +3419,50 @@ The project is licensed under GNU GPLv3, check the LICENSE file for details.
                     flashDiv.remove();
                 }
             }, 5000);
+        }
+
+        async function runMqttAction(endpoint, payload, button) {
+            const status = document.getElementById('mqttActionStatus');
+            const buttons = [
+                document.getElementById('saveMqttPasswordBtn'),
+                document.getElementById('clearMqttPasswordBtn'),
+                document.getElementById('publishMqttDiscoveryBtn')
+            ].filter(Boolean);
+            buttons.forEach(item => item.disabled = true);
+            status.textContent = 'Working…';
+            try {
+                const response = await fetch(endpoint, {
+                    method: 'POST',
+                    headers: {'Content-Type': 'application/json'},
+                    body: JSON.stringify(payload)
+                });
+                const result = await response.json();
+                status.textContent = result.message || result.error || (result.success ? 'Done.' : 'Request failed.');
+                status.style.color = result.success ? 'var(--success-color)' : 'var(--danger-color)';
+                if (result.success && endpoint.endsWith('/credentials')) {
+                    document.getElementById('mqttBrokerPassword').value = '';
+                }
+            } catch (_error) {
+                status.textContent = 'Request failed. Check the web service and MQTT settings.';
+                status.style.color = 'var(--danger-color)';
+            } finally {
+                buttons.forEach(item => item.disabled = false);
+            }
+        }
+
+        const saveMqttPasswordButton = document.getElementById('saveMqttPasswordBtn');
+        if (saveMqttPasswordButton) {
+            saveMqttPasswordButton.addEventListener('click', () => runMqttAction(
+                '/api/mqtt/credentials',
+                {password: document.getElementById('mqttBrokerPassword').value},
+                saveMqttPasswordButton
+            ));
+            document.getElementById('clearMqttPasswordBtn').addEventListener('click', () => runMqttAction(
+                '/api/mqtt/credentials', {clear: true}
+            ));
+            document.getElementById('publishMqttDiscoveryBtn').addEventListener('click', () => runMqttAction(
+                '/api/mqtt/discovery', {}
+            ));
         }
     </script>
 </body>

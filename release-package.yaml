@@ -23,6 +23,8 @@ artifacts:
 
   ota:
     description: OTA upgrade payload for already-installed devices.
+    exclude:
+      - CamController/hwconfig.py
     include:
       - CamController/**
       - WebGui/**
@@ -54,6 +56,8 @@ global_exclude:
   - '**/*.log'
   - _logs/**
   - Settings/user_settings.json
+  - Settings/.user_settings.json.lock
+  - Settings/.settings-*
   - '**/*credential*'
   - '**/*secret*'
   - tools/ota_credentials.txt

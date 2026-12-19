@@ -1,4 +1,6 @@
 import json
+import fcntl
+import threading
 from contextlib import contextmanager
 from concurrent.futures import ThreadPoolExecutor
 import os
@@ -73,8 +75,115 @@ def test_apply_and_restart_writes_restart_request(client):
     assert response.status_code == 200
     assert body["success"] is True
     assert body["action"] == "restart"
+    assert body["restart_requested"] is True
+    assert 'requested' in body['message'].lower()
+    assert 'applied' not in body['message'].lower()
     assert restart_file.read_text(encoding="utf-8").strip() == "restart_service"
     assert not pending_file.exists()
+
+
+@pytest.mark.parametrize('coalesced', [False, True])
+def test_apply_preserves_changes_added_during_restart_request(client, monkeypatch, coalesced):
+    test_client, pending_file, restart_file = client
+    # Freeze the clock to prove same-value, same-timestamp writes are distinct.
+    monkeypatch.setattr(web_app.time, 'time', lambda: 10.0)
+    web_app.track_setting_changes_bulk({'Mode': 'Cam', 'Light': 1})
+    if coalesced:
+        restart_file.write_text('restart_service\n', encoding='utf-8')
+
+    original_clear = web_app.clear_pending_snapshot
+    def changes_during_apply(snapshot):
+        web_app.track_setting_changes_bulk({'Mode': 'Cam', 'OtaEnable': True})
+        return original_clear(snapshot)
+    monkeypatch.setattr(web_app, 'clear_pending_snapshot', changes_during_apply)
+
+    response = test_client.post('/api/service/apply-and-restart', json={})
+    assert response.status_code == 200
+    assert response.get_json()['restart_requested'] is True
+    assert response.get_json().get('coalesced', False) is coalesced
+    remaining = json.loads(pending_file.read_text(encoding='utf-8'))
+    assert set(remaining) == {'Mode', 'OtaEnable'}
+    assert remaining['Mode']['value'] == 'Cam'
+    assert remaining['OtaEnable']['value'] is True
+
+
+def test_failed_restart_write_keeps_pending_snapshot(client, monkeypatch):
+    test_client, pending_file, _ = client
+    original = {'Mode': {'value': 'Stream', 'timestamp': 1.0}}
+    _write_pending_changes(pending_file, original)
+    def fail(_request):
+        raise OSError('restart write failed')
+    monkeypatch.setattr(web_app, '_write_restart_request_unlocked', fail)
+    assert test_client.post('/api/service/apply-and-restart', json={}).status_code == 500
+    assert json.loads(pending_file.read_text(encoding='utf-8')) == original
+
+
+def test_consumed_restart_before_coalescing_creates_new_request(client, monkeypatch):
+    test_client, pending_file, restart_file = client
+    _write_pending_changes(pending_file, {'Mode': {'value': 'Stream', 'timestamp': 1.0}})
+    restart_file.write_text('restart_service\n', encoding='utf-8')
+    original = web_app.load_pending_changes
+
+    def consume_after_snapshot():
+        snapshot = original()
+        with web_app._restart_request_lock_context(exclusive=True):
+            restart_file.unlink()
+        return snapshot
+
+    monkeypatch.setattr(web_app, 'load_pending_changes', consume_after_snapshot)
+    response = test_client.post('/api/service/apply-and-restart', json={})
+    assert response.status_code == 200
+    assert not response.get_json().get('coalesced', False)
+    assert restart_file.read_text().strip() == 'restart_service'
+    assert not pending_file.exists()
+
+
+def test_consumer_cannot_remove_coalesced_request_before_snapshot_clear(client, monkeypatch):
+    test_client, pending_file, restart_file = client
+    _write_pending_changes(pending_file, {'Mode': {'value': 'Stream', 'timestamp': 1.0}})
+    restart_file.write_text('restart_service\n', encoding='utf-8')
+    ready, attempted = threading.Event(), threading.Event()
+    original = web_app.clear_pending_snapshot
+
+    def consumer():
+        assert ready.wait(5)
+        fd = os.open(web_app.RESTART_REQUEST_LOCK_FILE, os.O_RDONLY)
+        try:
+            with pytest.raises(BlockingIOError):
+                fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            attempted.set()
+            fcntl.flock(fd, fcntl.LOCK_EX)
+            assert not pending_file.exists()
+            restart_file.unlink()
+        finally:
+            os.close(fd)
+
+    def clear_with_consumer(snapshot):
+        ready.set()
+        assert attempted.wait(5)
+        original(snapshot)
+
+    monkeypatch.setattr(web_app, 'clear_pending_snapshot', clear_with_consumer)
+    with ThreadPoolExecutor(max_workers=1) as pool:
+        future = pool.submit(consumer)
+        response = test_client.post('/api/service/apply-and-restart', json={})
+        future.result(timeout=5)
+    assert response.status_code == 200
+    assert response.get_json()['coalesced'] is True
+
+
+def test_pending_reports_restart_request_without_claiming_active(client):
+    test_client, pending_file, restart_file = client
+    response = test_client.get('/api/settings/pending')
+    assert response.headers['Cache-Control'] == 'no-store'
+    assert response.get_json() == {'count': 0, 'changes': {}, 'restart_requested': False}
+    restart_file.write_text('restart_service\n', encoding='utf-8')
+    pending = test_client.get('/api/settings/pending').get_json()
+    assert pending == {'count': 0, 'changes': {}, 'restart_requested': True}
+    assert 'active' not in pending
+    _write_pending_changes(pending_file, {'Mode': {'value': 'Cam', 'timestamp': 1.0}})
+    pending = test_client.get('/api/settings/pending').get_json()
+    assert pending == {'count': 1, 'changes': {'Mode': 'Cam'}, 'restart_requested': True}
 
 
 def test_apply_and_restart_returns_busy_when_lock_timeout(client, monkeypatch):
@@ -283,6 +392,8 @@ def test_track_setting_change_preserves_concurrent_updates(monkeypatch, tmp_path
 
     monkeypatch.setattr(web_app, "PENDING_CHANGES_FILE", str(pending_file))
     monkeypatch.setattr(web_app, "PENDING_CHANGES_LOCK_FILE", str(pending_lock_file))
+    monkeypatch.setattr(web_app.settings_manager, 'get_ui_schema',
+                        lambda: {f'field_{index}': {'type': 'int'} for index in range(40)})
 
     def write_one(index: int):
         web_app.track_setting_change(f"field_{index}", index)

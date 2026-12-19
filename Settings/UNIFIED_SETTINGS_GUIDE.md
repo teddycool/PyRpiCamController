@@ -17,12 +17,14 @@ This guide describes the settings system used by PyRpiCamController.
 
 ## Web Edit Flow
 
-1. User edits values in web UI.
-2. Values are validated and persisted as pending/user overrides.
-3. User clicks **Apply Changes & Restart Service**.
-4. Service restart applies all changes.
+1. The web UI saves each edited value after validation. The page periodically refreshes unedited fields from disk.
+2. If a field changed elsewhere while it was being edited, choose **Use latest** or **Keep mine**. The latter checks again for intervening changes before saving.
+3. User clicks **Apply Changes & Restart Service**. The page waits for saves and refuses the request if an edit is unsaved or conflicting. The request covers all saved pending changes, including changes made by another web session.
+4. The page reports a restart request, not confirmed activation. If the camera service is stopped or cannot consume the request, start or restart it manually.
 
-This is a restart-only apply model.
+This is a restart-only apply model. Pending-change tracking is separate from the settings file; if tracking fails after a save, the UI reports that a manual service restart is needed. A crash between saving and tracking can also leave a saved change untracked.
+
+Settings writers using `SettingsManager` merge changes under a shared lock in the settings directory. The directory and existing settings file must be accessible to both the web service user and the root-run camera/OTA services. Do not remove the lock file while services are running. External tools should use `SettingsManager` rather than editing the JSON directly; direct edits cannot participate in the locking protocol.
 
 ## Hardware versus Web-Editable
 
