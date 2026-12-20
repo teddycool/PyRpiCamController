@@ -22,6 +22,9 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Callable, Dict, Iterable, Mapping, Optional, Tuple
 
+from Settings.settings_manager import SettingsManager
+from Settings import change_tracker
+
 try:
     import paho.mqtt.client as mqtt
 except ImportError:
@@ -279,6 +282,209 @@ ENTITIES = (
 )
 
 
+CONTROL_FIELDS = {
+    "Mode": "enum",
+    "Cam.timeslot": "interval",
+    "Cam.publishers.recorder.publish": "bool",
+    "Cam.publishers.youtube.publish": "bool",
+}
+
+CONTROL_STATE_KEYS = {
+    "Mode": "mode",
+    "Cam.timeslot": "capture_interval",
+    "Cam.publishers.recorder.publish": "recording",
+    "Cam.publishers.youtube.publish": "youtube",
+}
+
+
+def control_settings_snapshot(settings):
+    """Read only allowlisted settings; invalid values remain unknown."""
+    values = {}
+    for field, key in CONTROL_STATE_KEYS.items():
+        try:
+            values[key] = validate_control(field, settings.get(field))
+        except (KeyError, TypeError, ValueError):
+            logger.warning("Unable to read control setting field=%s", field)
+            values[key] = None
+    return values
+
+
+def build_settings_state(settings, loaded: Mapping[str, Any]) -> Dict[str, Any]:
+    """Observe saved settings and tracking without mutating loaded configuration."""
+    saved = dict.fromkeys(CONTROL_STATE_KEYS.values())
+    try:
+        manager = SettingsManager(settings.schema_file, settings.user_file)
+        manager.load_user_settings(strict=True)
+        saved = control_settings_snapshot(manager)
+    except (OSError, ValueError, TypeError):
+        logger.warning("Unable to read saved MQTT control settings")
+
+    tracked_changes = restart_requested = None
+    try:
+        tracked_changes = len(change_tracker.load_pending())
+    except (OSError, ValueError):
+        logger.warning("Unable to read pending MQTT control settings")
+    try:
+        restart_requested = change_tracker.restart_pending()
+    except (OSError, ValueError):
+        logger.warning("Unable to read MQTT restart request")
+
+    pending_changes = None
+    if tracked_changes is not None and all(
+        saved.get(key) is not None and loaded.get(key) is not None for key in CONTROL_STATE_KEYS.values()
+    ):
+        pending_changes = tracked_changes > 0 or saved != loaded
+    return {
+        "schema_version": 1,
+        "saved": saved,
+        "loaded": dict(loaded),
+        "pending_changes": pending_changes,
+        "tracked_changes": tracked_changes,
+        "restart_requested": restart_requested,
+    }
+
+
+def control_discovery_configs(config: "TelemetryConfig"):
+    """Yield Home Assistant controls for the intentionally small MQTT allowlist."""
+    device = {"identifiers": [config.device_id], "name": config.device_name,
+              "manufacturer": "www.sensorwebben.se", "model": config.model}
+    if config.software_version:
+        device["sw_version"] = config.software_version
+    if config.hardware_version:
+        device["hw_version"] = config.hardware_version
+    availability = {"topic": config.topic + "/availability"}
+    state_topic = config.topic + "/settings/state"
+    controls = (
+        ("select", "camera_mode", "Camera mode", {
+            "state_topic": state_topic,
+            "value_template": "{{ value_json.saved.mode if value_json.saved.mode is not none else 'unknown' }}",
+            "command_topic": config.topic + "/command/mode",
+            "options": ["Cam", "Stream"],
+        }),
+        ("number", "capture_interval", "Capture interval", {
+            "state_topic": state_topic,
+            "value_template": "{{ value_json.saved.capture_interval if value_json.saved.capture_interval is not none else 'unknown' }}",
+            "command_topic": config.topic + "/command/capture_interval",
+            "min": 1, "max": 3600, "step": 1, "mode": "box", "unit_of_measurement": "s",
+            "device_class": "duration",
+        }),
+        ("switch", "recording", "Recording enabled", {
+            "state_topic": state_topic,
+            "value_template": "{{ 'unknown' if value_json.saved.recording is none else ('ON' if value_json.saved.recording else 'OFF') }}",
+            "command_topic": config.topic + "/command/recording",
+            "payload_on": "ON", "payload_off": "OFF",
+        }),
+        ("switch", "youtube_live", "YouTube Live enabled", {
+            "state_topic": state_topic,
+            "value_template": "{{ 'unknown' if value_json.saved.youtube is none else ('ON' if value_json.saved.youtube else 'OFF') }}",
+            "command_topic": config.topic + "/command/youtube",
+            "payload_on": "ON", "payload_off": "OFF",
+        }),
+        ("button", "apply_settings", "Apply settings", {
+            "command_topic": config.topic + "/command/apply",
+            "payload_press": "PRESS",
+        }),
+    )
+    for component, key, name, payload in controls:
+        payload.update({
+            "name": name,
+            "unique_id": config.device_id + "_" + key,
+            "availability": availability,
+            "device": device,
+        })
+        if component != "button":
+            value_key = {"camera_mode": "mode", "youtube_live": "youtube"}.get(key, key)
+            payload.update({
+                "json_attributes_topic": state_topic,
+                "availability": [
+                    availability,
+                    {"topic": state_topic, "value_template": "{{ 'offline' if value_json.saved."
+                     + value_key + " is none else 'online' }}"},
+                ],
+                "availability_mode": "all",
+            })
+        yield "{}/{}/{}/{}/config".format(config.discovery_prefix, component, config.device_id, key), payload
+    for key, name in (("pending_changes", "Settings pending"), ("restart_requested", "Restart requested")):
+        payload = {
+            "name": name, "unique_id": config.device_id + "_" + key,
+            "state_topic": state_topic,
+            "value_template": "{{ 'unknown' if value_json." + key
+                              + " is none else ('ON' if value_json." + key + " else 'OFF') }}",
+            "payload_on": "ON", "payload_off": "OFF",
+            "entity_category": "diagnostic",
+            "availability": [
+                availability,
+                {"topic": state_topic, "value_template": "{{ 'offline' if value_json."
+                 + key + " is none else 'online' }}"},
+            ],
+            "availability_mode": "all",
+            "device": device,
+        }
+        yield "{}/binary_sensor/{}/{}/config".format(config.discovery_prefix, config.device_id, key), payload
+
+
+def _parse_control_bool(text: str) -> Optional[bool]:
+    normalized = text.strip().upper()
+    if normalized == "ON":
+        return True
+    if normalized == "OFF":
+        return False
+    return None
+
+
+def validate_control(field: str, payload: Any) -> Any:
+    """Validate one allowlisted command payload."""
+    kind = CONTROL_FIELDS.get(field)
+    if kind is None:
+        raise ValueError("unknown field")
+    if kind == "enum":
+        if not isinstance(payload, str) or payload not in ("Cam", "Stream"):
+            raise ValueError("mode must be Cam or Stream")
+        return payload
+    if kind == "interval":
+        if isinstance(payload, bool):
+            raise ValueError("capture interval must be an integer")
+        if isinstance(payload, str):
+            try:
+                payload = int(payload.strip())
+            except (TypeError, ValueError) as exc:
+                raise ValueError("capture interval must be an integer") from exc
+        if isinstance(payload, float):
+            if not payload.is_integer():
+                raise ValueError("capture interval must be an integer")
+            payload = int(payload)
+        if not isinstance(payload, int) or not 1 <= payload <= 3600:
+            raise ValueError("capture interval must be between 1 and 3600")
+        return payload
+    if kind == "bool":
+        if isinstance(payload, bool):
+            return payload
+        if isinstance(payload, str):
+            value = _parse_control_bool(payload)
+            if value is not None:
+                return value
+        raise ValueError("switch payload must be ON or OFF")
+
+
+def apply_control_changes(settings_manager, changes: Mapping[str, Any]) -> Dict[str, Any]:
+    """Validate and persist a batch of allowlisted settings."""
+    if not isinstance(changes, Mapping):
+        raise ValueError("batch payload must be a JSON object")
+    unknown = set(changes) - set(CONTROL_FIELDS)
+    if unknown:
+        raise ValueError("unknown field")
+    if not changes:
+        raise ValueError("batch payload is empty")
+
+    manager = SettingsManager(settings_manager.schema_file, settings_manager.user_file)
+    validated = {field: validate_control(field, value) for field, value in changes.items()}
+    for field, value in validated.items():
+        manager.set(field, value, save=False)
+    manager.save_user_settings()
+    change_tracker.track_changes(validated)
+    return validated
+
+
 @dataclass(frozen=True)
 class TelemetryConfig:
     """Broker/device configuration. device_id must be stable and unique per device."""
@@ -434,6 +640,12 @@ def _discovery_worker(config, deadline, entities, client_factory):
             info = _publish(client, topic, json.dumps(payload, allow_nan=False))
             if not _ack(info, deadline):
                 return False
+        for topic, payload in control_discovery_configs(config):
+            if time.monotonic() >= deadline:
+                return False
+            info = _publish(client, topic, json.dumps(payload, allow_nan=False))
+            if not _ack(info, deadline):
+                return False
         return True
     except Exception:
         # Broker and provider exceptions may contain credentials or payloads.
@@ -458,21 +670,34 @@ class TelemetrySender:
     start() does no network or sampling work on its caller's thread. stop() is
     bounded by its timeout, but cannot interrupt a blocked snapshot provider.
     Paho's network loop handles connection retries and reconnections.
+    The control settings snapshot captured at construction represents loaded
+    configuration, not proof of successful recording or streaming.
     """
     def __init__(self, config: TelemetryConfig, snapshot_provider: Callable[[], Mapping[str, Any]],
                  sampler: Optional[SystemSampler] = None, entities: Iterable[Entity] = ENTITIES,
-                 client_factory=None):
+                 client_factory=None, settings_manager=None):
         self.config = config
         self.snapshot_provider = snapshot_provider
         self.sampler = sampler or SystemSampler()
         self.entities = tuple(entities)
         self.client_factory = client_factory
+        self.settings_manager = settings_manager
+        self._loaded_settings = control_settings_snapshot(settings_manager) if settings_manager is not None else None
         self._stop = threading.Event()
         self._wake = threading.Event()
         self._connected = threading.Event()
         self._discovery_pending = threading.Event()
+        self._settings_state_pending = threading.Event()
         self._thread = None
         self._lifecycle_lock = threading.Lock()
+        self._command_topics = {
+            config.topic + "/command/mode": "Mode",
+            config.topic + "/command/capture_interval": "Cam.timeslot",
+            config.topic + "/command/recording": "Cam.publishers.recorder.publish",
+            config.topic + "/command/youtube": "Cam.publishers.youtube.publish",
+            config.topic + "/command/config": None,
+            config.topic + "/command/apply": "apply",
+        }
 
     def start(self) -> bool:
         with self._lifecycle_lock:
@@ -484,6 +709,7 @@ class TelemetrySender:
             self._stop.clear()
             self._connected.clear()
             self._discovery_pending.clear()
+            self._settings_state_pending.clear()
             self._wake.clear()
             self._thread = threading.Thread(target=self._run, name="telemetry-mqtt", daemon=True)
             self._thread.start()
@@ -502,10 +728,71 @@ class TelemetrySender:
     def is_connected(self) -> bool:
         return self._connected.is_set()
 
-    def _on_connect(self, _client, _userdata, _flags, reason_code, *_args):
+    def _publish_ack(self, client, command: str, status: str, **details):
+        payload = {"command": command, "status": status}
+        payload.update(details)
+        try:
+            _publish(client, self.config.topic + "/command_ack",
+                     json.dumps(payload, allow_nan=False), retain=False)
+        except Exception:
+            logger.warning("Unable to publish MQTT command acknowledgement")
+
+    def _handle_control_message(self, client, topic: str, payload: bytes, retained: bool):
+        if retained:
+            return
+        if topic not in self._command_topics:
+            return
+        try:
+            text = payload.decode("utf-8")
+        except UnicodeDecodeError:
+            self._publish_ack(client, "unknown", "rejected", error="invalid_utf8")
+            return
+        if len(text) > 4096:
+            self._publish_ack(client, "unknown", "rejected", error="payload_too_large")
+            return
+        try:
+            if topic == self.config.topic + "/command/config":
+                changes = json.loads(text)
+                if not isinstance(changes, dict):
+                    raise ValueError("batch payload must be a JSON object")
+                if self.settings_manager is None:
+                    raise RuntimeError("settings manager unavailable")
+                validated = apply_control_changes(self.settings_manager, changes)
+                self._publish_ack(client, "config", "stored", changes=validated)
+                return
+
+            field = self._command_topics[topic]
+            if field == "apply":
+                if text.strip().upper() != "PRESS":
+                    raise ValueError("apply payload must be PRESS")
+                coalesced = change_tracker.request_restart()
+                self._publish_ack(client, "apply", "restart_requested", coalesced=coalesced)
+                return
+
+            value = validate_control(field, text.strip())
+            if self.settings_manager is None:
+                raise RuntimeError("settings manager unavailable")
+            validated = apply_control_changes(self.settings_manager, {field: value})
+            self._publish_ack(client, field, "stored", value=validated[field])
+        except (TypeError, ValueError, KeyError, OSError, RuntimeError):
+            self._publish_ack(client, topic.rsplit("/", 1)[-1], "rejected", error="invalid_command")
+        finally:
+            self._settings_state_pending.set()
+            self._wake.set()
+
+    def _on_message(self, client, _userdata, message):
+        retained = bool(getattr(message, "retain", False))
+        self._handle_control_message(client, str(message.topic), message.payload, retained)
+
+    def _on_connect(self, client, _userdata, _flags, reason_code, *_args):
         if reason_code == 0:
             self._connected.set()
             self._discovery_pending.set()
+            try:
+                for topic in self._command_topics:
+                    client.subscribe(topic, qos=1)
+            except Exception:
+                logger.warning("Unable to subscribe to MQTT command topics")
         else:
             self._connected.clear()
         self._wake.set()
@@ -523,6 +810,7 @@ class TelemetrySender:
                 return
             client.on_connect = self._on_connect
             client.on_disconnect = self._on_disconnect
+            client.on_message = self._on_message
             client.will_set(self.config.topic + "/availability", "offline", qos=1, retain=True)
             client.connect_async(self.config.host, self.config.port, self.config.keepalive)
             client.loop_start()
@@ -542,8 +830,17 @@ class TelemetrySender:
                             _publish(client, self.config.topic + "/availability", "online")
                             for topic, payload in discovery_configs(self.config, self.entities):
                                 _publish(client, topic, json.dumps(payload, allow_nan=False))
+                            for topic, payload in control_discovery_configs(self.config):
+                                _publish(client, topic, json.dumps(payload, allow_nan=False))
                             publishing_discovery = False
                             next_state = 0.0
+                        if self.settings_manager is not None and self._loaded_settings is not None and (
+                            self._settings_state_pending.is_set() or time.monotonic() >= next_state
+                        ):
+                            self._settings_state_pending.clear()
+                            settings_state = build_settings_state(self.settings_manager, self._loaded_settings)
+                            _publish(client, self.config.topic + "/settings/state",
+                                     json.dumps(settings_state, allow_nan=False))
                         if time.monotonic() >= next_state:
                             payload = build_payload(self.snapshot_provider(), self.sampler)
                             if self._stop.is_set():
@@ -554,6 +851,8 @@ class TelemetrySender:
                         logger.warning("Telemetry publish or snapshot failed")
                         if publishing_discovery:
                             self._discovery_pending.set()
+                        if self.settings_manager is not None:
+                            self._settings_state_pending.set()
                         next_state = time.monotonic() + self.config.interval_seconds
                 wait = max(0.01, next_state - time.monotonic()) if self._connected.is_set() else self.config.interval_seconds
                 self._wake.wait(wait)

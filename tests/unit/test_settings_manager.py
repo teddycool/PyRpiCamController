@@ -220,7 +220,7 @@ class TestSettingsManager:
         manager.set("Cam.storage_management.threshold_value", 250)
         
         # Save settings
-        manager.save_settings()
+        manager.save_user_settings()
         
         # Create new manager instance and verify persistence
         manager2 = SettingsManager(self.test_schema_path, self.test_user_path)

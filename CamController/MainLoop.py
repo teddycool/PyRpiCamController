@@ -9,7 +9,6 @@ from hwconfig import hwconfig1 as hwconfig
 
 import logging
 import os
-import fcntl
 from pathlib import Path
 import subprocess
 import shutil
@@ -17,7 +16,6 @@ import socket
 import threading
 import time
 from typing import Any
-from contextlib import contextmanager
 
 import RPi.GPIO as GPIO
 
@@ -32,71 +30,13 @@ from IO import Light
 from IO import CpuTempMonitor
 from IO import DS18B20TempMonitor
 from Settings.settings_manager import settings_manager
+from Settings import change_tracker
 import json
 import MetricsLogger
 
 logger = logging.getLogger("cam.mainloop")
 
-RELOAD_REQUEST_FILE = "/tmp/cam_reload_settings.txt"
-RELOAD_REQUEST_LOCK_FILE = "/tmp/cam_reload_settings.lock"
-
-
-@contextmanager
-def _reload_request_lock_context(exclusive: bool = False):
-    """Synchronize restart request file access with web process writers."""
-    lock_fd = None
-    lock_mode = fcntl.LOCK_EX if exclusive else fcntl.LOCK_SH
-
-    try:
-        lock_fd = os.open(RELOAD_REQUEST_LOCK_FILE, os.O_RDONLY | os.O_CREAT, 0o644)
-        fcntl.flock(lock_fd, lock_mode)
-        yield
-    finally:
-        if lock_fd is not None:
-            try:
-                fcntl.flock(lock_fd, fcntl.LOCK_UN)
-            except Exception:
-                pass
-            try:
-                os.close(lock_fd)
-            except Exception:
-                pass
-
-
-def _consume_reload_request() -> str | None:
-    """Atomically read and clear pending reload request, if any."""
-    with _reload_request_lock_context(exclusive=True):
-        if not os.path.exists(RELOAD_REQUEST_FILE):
-            return None
-
-        try:
-            with open(RELOAD_REQUEST_FILE, 'r', encoding='utf-8') as handle:
-                reload_type = handle.read().strip()
-        except OSError as exc:
-            logger.warning("Failed to read reload request file: %s", exc)
-            return None
-
-        try:
-            os.remove(RELOAD_REQUEST_FILE)
-        except OSError as exc:
-            logger.warning("Failed to remove reload request file: %s", exc)
-
-        temp_path = RELOAD_REQUEST_FILE + ".tmp"
-        if os.path.exists(temp_path):
-            try:
-                os.remove(temp_path)
-            except OSError:
-                pass
-
-        return reload_type
-
-#States: Init. Idle, Post, (ImageStream)
-
-
 class _NoopDisplay:
-    def startup(self):
-        pass
-
     def off(self):
         pass
 
@@ -118,7 +58,6 @@ class MainLoop:
         self._metrics_interval = max(5.0, float(self._settings.get("MetricsInterval", 30)))
         self._software_version = self._read_software_version()
 
-        #TODO: add and check settings for IO enabled
         try:
             GPIO.setmode(GPIO.BCM)
             logger.info("GPIO initialized successfully")
@@ -136,7 +75,6 @@ class MainLoop:
         self.mycpuserial = cpuserial.getserial()
         logger.info("My serial is: %s", self.mycpuserial)
 
-        self._lastconfigcheck = 0
         self._lasttempcheck = 0
         self._lastds18b20tempcheck = 0
         self._last_runtime_status_write = 0.0
@@ -260,6 +198,7 @@ class MainLoop:
 
     def initialize(self):
         logger.info("Mainloop initialize")
+        change_tracker.initialize()
         if self._lightbox is not None:
             light = self._settings.get("Light")
             self._lightbox.start(light)
@@ -286,10 +225,8 @@ class MainLoop:
     def update(self):
         now = time.time()
 
-        # Check for settings reload requests from web interface.
+        # Check for restart requests from Web GUI or MQTT.
         self._check_settings_reload_request()
-        
-        #TODO: Check temperatures and other 'house-keeping'
 
         # Check CPU temperature
         if now - self._lasttempcheck > self._settings.get("CheckCpuTemp"):
@@ -553,7 +490,12 @@ class MainLoop:
             if not os.path.isdir(disk_path):
                 disk_path = "/"
             sampler = TelemetryMQTT.SystemSampler(disk_path=disk_path)
-            sender = TelemetryMQTT.TelemetrySender(config, self._collect_mqtt_snapshot, sampler=sampler)
+            sender = TelemetryMQTT.TelemetrySender(
+                config,
+                self._collect_mqtt_snapshot,
+                sampler=sampler,
+                settings_manager=self._settings,
+            )
             if sender.start():
                 self._telemetry_sender = sender
                 logger.info("Home Assistant MQTT telemetry sender started")
@@ -580,15 +522,15 @@ class MainLoop:
             logger.debug("Failed to emit snapshot metrics: %s", e)
 
     def _check_settings_reload_request(self):
-        """Check for settings reload requests from web interface."""
+        """Consume camera service restart requests from Web GUI or MQTT."""
         try:
-            reload_type = _consume_reload_request()
+            reload_type = change_tracker.consume_restart()
             if not reload_type:
                 return
 
             logger.info("Settings reload requested: %s", reload_type)
 
-            if reload_type in ("restart_service", "reload_settings"):
+            if reload_type == "restart_service":
                 logger.info("Full service restart requested")
                 os.system("sudo systemctl restart camcontroller.service")
             else:
@@ -679,19 +621,3 @@ class MainLoop:
             GPIO.cleanup()
         except Exception:
             logger.exception("Failed to clean up GPIO")
-
-
-
-if __name__ == '__main__':
-    print ("Testcode for MainLoop")
-    ml = MainLoop()
-    ml.initialize()
-    try:
-        while(True):
-            ml.update()
-            time.sleep(0.5)
-    except KeyboardInterrupt:
-        ml.stop()
-        print("Testcode ended...")
-    except:
-        pass

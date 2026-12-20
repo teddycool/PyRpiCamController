@@ -148,8 +148,8 @@ def isolated_settings(tmp_path, monkeypatch):
     }}), encoding='utf-8')
     manager = SettingsManager(str(schema), str(user))
     monkeypatch.setattr(web_app, 'settings_manager', manager)
-    monkeypatch.setattr(web_app, 'PENDING_CHANGES_FILE', str(tmp_path / 'pending.json'))
-    monkeypatch.setattr(web_app, 'PENDING_CHANGES_LOCK_FILE', str(tmp_path / 'pending.lock'))
+    monkeypatch.setattr(web_app.change_tracker, 'PENDING_CHANGES_FILE', str(tmp_path / 'pending.json'))
+    monkeypatch.setattr(web_app.change_tracker, 'PENDING_CHANGES_LOCK_FILE', str(tmp_path / 'pending.lock'))
     return manager
 
 
@@ -192,8 +192,8 @@ def test_page_uses_persisted_snapshot_without_discarding_staged_changes(isolated
 ])
 @pytest.mark.parametrize('coalesced', [False, True])
 def test_sensitive_values_redacted_from_save_pending_and_restart(isolated_settings, endpoint, payload, monkeypatch, tmp_path, coalesced):
-    monkeypatch.setattr(web_app, 'RESTART_REQUEST_FILE', str(tmp_path / 'restart'))
-    monkeypatch.setattr(web_app, 'RESTART_REQUEST_LOCK_FILE', str(tmp_path / 'restart.lock'))
+    monkeypatch.setattr(web_app.change_tracker, 'RESTART_REQUEST_FILE', str(tmp_path / 'restart'))
+    monkeypatch.setattr(web_app.change_tracker, 'RESTART_REQUEST_LOCK_FILE', str(tmp_path / 'restart.lock'))
     monkeypatch.setattr(web_app, 'SERVICE_ACTION_LOCK_FILE', str(tmp_path / 'service.lock'))
     monkeypatch.setattr(web_app, 'SERVICE_ACTION_METRICS_FILE', str(tmp_path / 'metrics'))
     monkeypatch.setattr(web_app, 'SERVICE_ACTION_METRICS_LOCK_FILE', str(tmp_path / 'metrics.lock'))
@@ -220,7 +220,7 @@ def test_sensitive_values_redacted_from_save_pending_and_restart(isolated_settin
                    ('sensitive-value', 'other-secret', 'unknown-secret'))
     assert pending_response.get_json()['changes']['credential'] == '<redacted>'
     assert restart.get_json()['changes_requested']['credential'] == '<redacted>'
-    assert restart.get_json()['changes_applied']['credential'] == '<redacted>'
+    assert 'changes_applied' not in restart.get_json()
 
 
 @pytest.mark.parametrize('endpoint,payload', [
@@ -233,7 +233,7 @@ def test_saved_but_tracking_failure_is_explicit(isolated_settings, monkeypatch, 
         raise OSError('tracking-secret')
 
     if failure == 'write':
-        monkeypatch.setattr(web_app, '_write_pending_changes_unlocked', fail)
+        monkeypatch.setattr(web_app.change_tracker, '_write_pending_unlocked', fail)
     elif failure == 'corrupt':
         (tmp_path / 'pending.json').write_text('{')
     else:

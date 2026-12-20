@@ -260,7 +260,7 @@ class TestStorageManagementIntegration:
         self.settings_manager.set("Cam.storage_management.threshold_unit", "percent")
         
         # Save settings
-        self.settings_manager.save_settings()
+        self.settings_manager.save_user_settings()
         
         # Simulate application restart
         new_settings_manager = SettingsManager(self.schema_path, self.user_path)

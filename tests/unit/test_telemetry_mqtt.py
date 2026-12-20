@@ -39,6 +39,8 @@ class FakeClient:
         self.credentials = None
         self.reconnect_delay = None
         self.connection = None
+        self.on_message = lambda *_args: None
+        self.subscriptions = []
 
     def username_pw_set(self, username, password):
         self.credentials = (username, password)
@@ -66,6 +68,10 @@ class FakeClient:
         self.messages.append((topic, payload, qos, retain))
         return FakeInfo(self.publish_rc, self.acknowledged)
 
+    def subscribe(self, topic, qos=0):
+        self.subscriptions.append((topic, qos))
+        return (0, 1)
+
 
 def wait_until(predicate, timeout=1.5):
     deadline = time.monotonic() + timeout
@@ -74,6 +80,18 @@ def wait_until(predicate, timeout=1.5):
             return True
         time.sleep(0.005)
     return predicate()
+
+
+@pytest.fixture
+def control_settings(tmp_path, monkeypatch):
+    for name, filename in (
+        ("PENDING_CHANGES_FILE", "pending.json"),
+        ("PENDING_CHANGES_LOCK_FILE", "pending.lock"),
+        ("RESTART_REQUEST_FILE", "restart.txt"),
+        ("RESTART_REQUEST_LOCK_FILE", "restart.lock"),
+    ):
+        monkeypatch.setattr(telemetry.change_tracker, name, str(tmp_path / filename))
+    return telemetry.SettingsManager(user_file=str(tmp_path / "settings.json"))
 
 
 def test_cpu_delta_memory_and_disk_sampling(tmp_path, monkeypatch):
@@ -157,8 +175,13 @@ def test_oneshot_acknowledgement_failures_and_cleanup():
     client = FakeClient()
     assert telemetry.publish_discovery_once(config, client_factory=lambda: client, timeout=1)
     count = len(telemetry.ENTITIES)
+    count += len(tuple(telemetry.control_discovery_configs(config)))
     assert len(client.messages) == count
-    assert [message[0] for message in client.messages] == [topic for topic, _ in telemetry.discovery_configs(config)]
+    expected_topics = (
+        [topic for topic, _ in telemetry.discovery_configs(config)]
+        + [topic for topic, _ in telemetry.control_discovery_configs(config)]
+    )
+    assert [message[0] for message in client.messages] == expected_topics
     assert all(json.loads(message[1])["unique_id"] for message in client.messages)
     assert all(message[2:] == (1, True) for message in client.messages)
     assert client.credentials == ("user", "secret")
@@ -199,7 +222,11 @@ def test_sender_reconnect_periodic_and_shutdown():
     states = [json.loads(msg[1]) for msg in client.messages if msg[0].endswith("/state")]
     assert states[0]["mode"] == "cam" and states[0]["system"]["cpu_load_percent"] is None
     configs = [msg for msg in client.messages if msg[0].endswith("/config")]
-    assert {msg[0] for msg in configs} == {topic for topic, _ in telemetry.discovery_configs(config)}
+    expected_topics = (
+        {topic for topic, _ in telemetry.discovery_configs(config)}
+        | {topic for topic, _ in telemetry.control_discovery_configs(config)}
+    )
+    assert {msg[0] for msg in configs} == expected_topics
     assert all(json.loads(msg[1])["unique_id"] for msg in configs)
     initial_configs = len(configs)
     client.on_disconnect(client, None, 1)
@@ -242,7 +269,11 @@ def test_snapshot_failures_retry_without_republishing_discovery():
     assert sender.start()
     try:
         assert wait_until(lambda: len(calls) >= 3)
-        assert sum(msg[0].endswith("/config") for msg in client.messages) == len(telemetry.ENTITIES)
+        assert sum(msg[0].endswith("/config") for msg in client.messages) == (
+            len(telemetry.ENTITIES) + len(tuple(telemetry.control_discovery_configs(
+                telemetry.TelemetryConfig("cam")
+            )))
+        )
     finally:
         assert sender.stop()
 
@@ -333,6 +364,239 @@ def test_metadata_missing_versions_and_name_override(tmp_path, monkeypatch):
     device = next(iter(telemetry.discovery_configs(config)))[1]["device"]
     assert device == {"identifiers": ["host"], "name": "Custom name",
                       "manufacturer": "www.sensorwebben.se", "model": "Kupspan"}
+
+
+def test_control_discovery_allowlist_and_validation(tmp_path):
+    config = telemetry.TelemetryConfig("cam_1", device_name="Test Camera")
+    controls = dict(telemetry.control_discovery_configs(config))
+    assert set(controls) == {
+        "homeassistant/select/cam_1/camera_mode/config",
+        "homeassistant/number/cam_1/capture_interval/config",
+        "homeassistant/switch/cam_1/recording/config",
+        "homeassistant/switch/cam_1/youtube_live/config",
+        "homeassistant/button/cam_1/apply_settings/config",
+        "homeassistant/binary_sensor/cam_1/pending_changes/config",
+        "homeassistant/binary_sensor/cam_1/restart_requested/config",
+    }
+    assert controls["homeassistant/select/cam_1/camera_mode/config"]["options"] == ["Cam", "Stream"]
+    assert telemetry.validate_control("Mode", "Cam") == "Cam"
+    assert telemetry.validate_control("Cam.timeslot", "300") == 300
+    assert telemetry.validate_control("Cam.publishers.recorder.publish", "ON") is True
+    with pytest.raises(ValueError):
+        telemetry.validate_control("Mode", "Stop")
+    with pytest.raises(ValueError):
+        telemetry.validate_control("Cam.timeslot", "3601")
+    with pytest.raises(ValueError):
+        telemetry.validate_control("Cam.publishers.youtube.publish", "maybe")
+    with pytest.raises(ValueError):
+        telemetry.validate_control("Unknown.setting", True)
+
+
+def test_apply_control_changes_persists_and_tracks(tmp_path, monkeypatch):
+    schema = tmp_path / "schema.json"
+    user = tmp_path / "user.json"
+    schema.write_text(json.dumps({"settings": {
+        "Mode": {"value": "Cam", "type": "enum", "options": ["Cam", "Stream"]},
+        "Cam": {
+            "timeslot": {"value": 60, "type": "int", "min": 1, "max": 3600},
+            "publishers": {
+                "recorder": {"publish": {"value": False, "type": "bool"}},
+                "youtube": {"publish": {"value": False, "type": "bool"}},
+            },
+        },
+    }}), encoding="utf-8")
+    manager = telemetry.SettingsManager(str(schema), str(user))
+    tracked = []
+    monkeypatch.setattr(telemetry.change_tracker, "track_changes", lambda changes: tracked.append(changes))
+    result = telemetry.apply_control_changes(manager, {
+        "Mode": "Stream",
+        "Cam.timeslot": 300,
+        "Cam.publishers.recorder.publish": True,
+    })
+    assert result["Mode"] == "Stream"
+    assert result["Cam.timeslot"] == 300
+    assert tracked == [result]
+    reloaded = telemetry.SettingsManager(str(schema), str(user))
+    assert reloaded.get("Mode") == "Stream"
+    assert reloaded.get("Cam.timeslot") == 300
+    assert reloaded.get("Cam.publishers.recorder.publish") is True
+    with pytest.raises(ValueError):
+        telemetry.apply_control_changes(manager, {"Unknown.setting": True})
+
+
+def test_control_subscriber_rejects_retained_and_publishes_ack(monkeypatch, control_settings):
+    client = FakeClient()
+    manager = control_settings
+    sender = telemetry.TelemetrySender(
+        telemetry.TelemetryConfig("cam"),
+        lambda: {},
+        client_factory=lambda: client,
+        settings_manager=manager,
+    )
+    sender._on_connect(client, None, {}, 0)
+    assert {topic for topic, _ in client.subscriptions} >= {
+        "pyrpicam/cam/command/mode",
+        "pyrpicam/cam/command/capture_interval",
+        "pyrpicam/cam/command/recording",
+        "pyrpicam/cam/command/youtube",
+        "pyrpicam/cam/command/config",
+        "pyrpicam/cam/command/apply",
+    }
+    sender._handle_control_message(client, "pyrpicam/cam/command/mode", b"Cam", retained=True)
+    assert not any(message[0].endswith("/command_ack") for message in client.messages)
+
+    monkeypatch.setattr(telemetry, "apply_control_changes",
+                        lambda _manager, changes: dict(changes))
+    sender._handle_control_message(client, "pyrpicam/cam/command/mode", b"Cam", retained=False)
+    ack = json.loads(next(message[1] for message in client.messages if message[0].endswith("/command_ack")))
+    assert ack["status"] == "stored" and ack["value"] == "Cam"
+
+
+def test_settings_state_distinguishes_saved_loaded_and_queued_restart(control_settings):
+    manager = control_settings
+    loaded = telemetry.control_settings_snapshot(manager)
+    assert loaded == {"mode": "Cam", "capture_interval": 60, "recording": False, "youtube": False}
+    initial = telemetry.build_settings_state(manager, loaded)
+    assert initial["saved"] == initial["loaded"] == loaded
+    assert initial["pending_changes"] is False
+
+    telemetry.apply_control_changes(manager, {
+        "Mode": "Stream", "Cam.timeslot": 300, "Cam.publishers.recorder.publish": True,
+    })
+    saved = telemetry.build_settings_state(manager, loaded)
+    assert saved["saved"] == {"mode": "Stream", "capture_interval": 300, "recording": True, "youtube": False}
+    assert saved["loaded"] == loaded
+    assert saved["tracked_changes"] == 3
+    assert saved["pending_changes"] is True
+    assert saved["restart_requested"] is False
+
+    telemetry.change_tracker.request_restart()
+    requested = telemetry.build_settings_state(manager, loaded)
+    assert requested["tracked_changes"] == 0
+    assert requested["pending_changes"] is True
+    assert requested["restart_requested"] is True
+    assert requested["loaded"] == loaded
+
+    assert telemetry.change_tracker.consume_restart() == "restart_service"
+    restarted = telemetry.SettingsManager(manager.schema_file, manager.user_file)
+    active = telemetry.build_settings_state(restarted, telemetry.control_settings_snapshot(restarted))
+    assert active["loaded"] == saved["saved"]
+    assert active["pending_changes"] is False
+    assert active["restart_requested"] is False
+
+
+@pytest.mark.parametrize("failure", ["saved", "tracking", "invalid_value"])
+def test_settings_state_reports_unknown_instead_of_false_success(control_settings, tmp_path, failure, caplog):
+    manager = control_settings
+    loaded = telemetry.control_settings_snapshot(manager)
+    if failure == "saved":
+        (tmp_path / "settings.json").write_text('{"secret": "private-value",')
+    elif failure == "tracking":
+        (tmp_path / "pending.json").write_text('{"secret": "private-value",')
+    else:
+        (tmp_path / "settings.json").write_text('{"Cam": {"publishers": {"recorder": {"publish": "invalid"}}}}')
+    state = telemetry.build_settings_state(manager, loaded)
+    assert state["pending_changes"] is None
+    assert state["loaded"] == loaded
+    if failure == "saved":
+        assert all(value is None for value in state["saved"].values())
+    elif failure == "tracking":
+        assert state["tracked_changes"] is None
+    else:
+        assert state["saved"]["recording"] is None
+    assert "private-value" not in json.dumps(state)
+    assert "private-value" not in caplog.text
+    assert caplog.records
+
+
+def test_control_discovery_reads_saved_values_and_exposes_loaded_attributes(control_settings):
+    manager = control_settings
+    loaded = telemetry.control_settings_snapshot(manager)
+    telemetry.apply_control_changes(manager, {"Mode": "Stream", "Cam.publishers.recorder.publish": True})
+    state = telemetry.build_settings_state(manager, loaded)
+    configs = dict(telemetry.control_discovery_configs(telemetry.TelemetryConfig("cam")))
+    mode = configs["homeassistant/select/cam/camera_mode/config"]
+    recording = configs["homeassistant/switch/cam/recording/config"]
+    pending = configs["homeassistant/binary_sensor/cam/pending_changes/config"]
+    environment = Environment()
+    assert mode["state_topic"] == recording["state_topic"] == "pyrpicam/cam/settings/state"
+    assert mode["json_attributes_topic"] == mode["state_topic"]
+    assert environment.from_string(mode["value_template"]).render(value_json=state) == "Stream"
+    assert environment.from_string(recording["value_template"]).render(value_json=state) == "ON"
+    assert environment.from_string(pending["value_template"]).render(value_json=state) == "ON"
+    state["saved"]["recording"] = None
+    assert environment.from_string(recording["value_template"]).render(value_json=state) == "unknown"
+    assert environment.from_string(recording["availability"][1]["value_template"]).render(value_json=state) == "offline"
+
+
+def test_sender_refreshes_settings_on_command_without_waiting_for_telemetry(control_settings):
+    manager = control_settings
+    client = FakeClient()
+    snapshots = []
+    sender = telemetry.TelemetrySender(
+        telemetry.TelemetryConfig("cam", interval_seconds=120),
+        lambda: snapshots.append(1) or {"mode": "Cam"},
+        client_factory=lambda: client, settings_manager=manager,
+    )
+    topic = "pyrpicam/cam/settings/state"
+
+    def states():
+        return [json.loads(message[1]) for message in client.messages if message[0] == topic]
+
+    assert sender.start()
+    try:
+        assert wait_until(lambda: bool(states()))
+        assert wait_until(lambda: len(snapshots) == 1)
+        client.on_message(client, None, SimpleNamespace(
+            topic="pyrpicam/cam/command/capture_interval", payload=b"300", retain=False,
+        ))
+        assert wait_until(lambda: states()[-1]["saved"]["capture_interval"] == 300)
+        assert states()[-1]["loaded"]["capture_interval"] == 60
+        assert states()[-1]["pending_changes"] is True
+        assert len(snapshots) == 1
+        assert all(message[2:] == (1, True) for message in client.messages if message[0] == topic)
+        client.on_message(client, None, SimpleNamespace(
+            topic="pyrpicam/cam/command/apply", payload=b"PRESS", retain=False,
+        ))
+        assert wait_until(lambda: states()[-1]["restart_requested"] is True)
+        assert states()[-1]["pending_changes"] is True
+    finally:
+        assert sender.stop()
+
+
+def test_sender_observes_external_settings_and_keeps_loaded_values_on_reconnect(control_settings):
+    manager = control_settings
+    client = FakeClient()
+    sender = telemetry.TelemetrySender(
+        telemetry.TelemetryConfig("cam", interval_seconds=0.02),
+        lambda: {}, client_factory=lambda: client, settings_manager=manager,
+    )
+
+    def latest():
+        states = [json.loads(message[1]) for message in client.messages
+                  if message[0] == "pyrpicam/cam/settings/state"]
+        return states[-1] if states else None
+
+    assert sender.start()
+    try:
+        assert wait_until(lambda: latest() is not None)
+        external = telemetry.SettingsManager(manager.schema_file, manager.user_file)
+        external.set("Cam.publishers.youtube.publish", True)
+        external.set("Cam.publishers.youtube.stream_key", "private-stream-key")
+        assert wait_until(lambda: latest()["saved"]["youtube"] is True)
+        assert latest()["loaded"]["youtube"] is False
+        assert latest()["pending_changes"] is True
+        assert latest()["tracked_changes"] == 0
+        assert "private-stream-key" not in json.dumps(latest())
+        count = len(client.messages)
+        client.on_disconnect(client, None, 1)
+        client.on_connect(client, None, {}, 0)
+        assert wait_until(lambda: any(message[0] == "pyrpicam/cam/settings/state"
+                                     for message in client.messages[count:]))
+        assert latest()["loaded"]["youtube"] is False
+        assert latest()["saved"]["youtube"] is True
+    finally:
+        assert sender.stop()
 
 
 @pytest.mark.parametrize("device_id", ["", "a/b", "a+", "a#", "a b"])

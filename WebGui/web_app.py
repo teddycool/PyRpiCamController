@@ -19,13 +19,13 @@ import fcntl
 import re
 import statistics
 import importlib
-import uuid
 from typing import Any
 from logging.handlers import RotatingFileHandler
 from pathlib import Path
 from contextlib import contextmanager
 # Add parent directory to path to access Settings module
 from Settings.settings_manager import SettingsManager, settings_manager
+from Settings import change_tracker
 from CamController.Connectivity import TelemetryMQTT
 try:
     from CamController.hwconfig import hwconfig1 as hardware_config
@@ -39,8 +39,6 @@ OTA_CHANGELOG_FILE = OTA_SHARED_DIR / 'ota_changelog.txt'
 WEB_LOG_DIR = Path('/home/pi/shared/logs')
 WEB_LOG_FILE = WEB_LOG_DIR / 'camcontroller_web.log'
 DEFAULT_METRICS_LOG_FILE = WEB_LOG_DIR / 'cam-metrics.log'
-RESTART_REQUEST_FILE = '/tmp/cam_reload_settings.txt'
-RESTART_REQUEST_LOCK_FILE = '/tmp/cam_reload_settings.lock'
 SERVICE_ACTION_LOCK_FILE = '/tmp/cam_service_action.lock'
 SERVICE_ACTION_METRICS_FILE = '/tmp/cam_service_action_metrics.json'
 SERVICE_ACTION_METRICS_LOCK_FILE = '/tmp/cam_service_action_metrics.lock'
@@ -347,49 +345,9 @@ def _service_action_lock_context(action_name: str, timeout_seconds: float = 2.0)
                 pass
 
 
-@contextmanager
-def _restart_request_lock_context(exclusive: bool = False):
-    """Protect restart request file operations across web and main service processes."""
-    lock_fd = None
-    lock_mode = fcntl.LOCK_EX if exclusive else fcntl.LOCK_SH
-
-    try:
-        lock_fd = os.open(RESTART_REQUEST_LOCK_FILE, os.O_RDONLY | os.O_CREAT, 0o644)
-        fcntl.flock(lock_fd, lock_mode)
-        yield
-    finally:
-        if lock_fd is not None:
-            try:
-                fcntl.flock(lock_fd, fcntl.LOCK_UN)
-            except Exception:
-                pass
-            try:
-                os.close(lock_fd)
-            except Exception:
-                pass
-
-
 def _is_restart_request_pending() -> bool:
     """Return True if a restart request file currently exists."""
-    with _restart_request_lock_context(exclusive=False):
-        return os.path.exists(RESTART_REQUEST_FILE)
-
-
-def _write_restart_request(request_type: str) -> None:
-    """Persist restart request atomically for consumption by MainLoop."""
-    with _restart_request_lock_context(exclusive=True):
-        _write_restart_request_unlocked(request_type)
-
-
-def _write_restart_request_unlocked(request_type: str) -> None:
-    """Write a request while holding the restart lock exclusively."""
-    temp_path = RESTART_REQUEST_FILE + '.tmp'
-    with open(temp_path, 'w', encoding='utf-8') as handle:
-        handle.write(request_type)
-        handle.write('\n')
-        handle.flush()
-        os.fsync(handle.fileno())
-    os.replace(temp_path, RESTART_REQUEST_FILE)
+    return change_tracker.restart_pending()
 
 
 def _is_camera_service_active() -> bool:
@@ -1641,65 +1599,9 @@ def publish_mqtt_discovery():
         return jsonify({"success": False, "message": "MQTT discovery could not be published."}), 500
 
 
-# Persistent pending changes tracking
-PENDING_CHANGES_FILE = "/tmp/webgui_pending_changes.json"
-PENDING_CHANGES_LOCK_FILE = "/tmp/webgui_pending_changes.lock"
-
-
-@contextmanager
-def _pending_changes_lock_context(exclusive: bool = False):
-    """Protect pending-changes file access across web workers."""
-    lock_fd = None
-    lock_mode = fcntl.LOCK_EX if exclusive else fcntl.LOCK_SH
-    try:
-        lock_fd = os.open(PENDING_CHANGES_LOCK_FILE, os.O_RDWR | os.O_CREAT, 0o644)
-        fcntl.flock(lock_fd, lock_mode)
-        yield
-    finally:
-        if lock_fd is not None:
-            try:
-                fcntl.flock(lock_fd, fcntl.LOCK_UN)
-            except Exception:
-                pass
-            try:
-                os.close(lock_fd)
-            except Exception:
-                pass
-
-
-def _read_pending_changes_unlocked() -> dict:
-    """Read pending changes from disk while caller holds the pending lock."""
-    try:
-        with open(PENDING_CHANGES_FILE, 'r', encoding='utf-8') as handle:
-            payload = json_module.load(handle)
-    except FileNotFoundError:
-        return {}
-    if not isinstance(payload, dict) or any(
-        not isinstance(entry, dict) or 'value' not in entry for entry in payload.values()
-    ):
-        raise ValueError('Invalid pending changes')
-    return payload
-
-
-def _write_pending_changes_unlocked(changes: dict):
-    """Write pending changes atomically while caller holds exclusive pending lock."""
-    temp_path = PENDING_CHANGES_FILE + '.tmp'
-    with open(temp_path, 'w', encoding='utf-8') as handle:
-        json_module.dump(changes, handle)
-    os.replace(temp_path, PENDING_CHANGES_FILE)
-
 def load_pending_changes():
-    """Load pending changes from file"""
-    with _pending_changes_lock_context(exclusive=False):
-        return _read_pending_changes_unlocked()
-
-def save_pending_changes_to_file(changes):
-    """Save pending changes to file"""
-    try:
-        with _pending_changes_lock_context(exclusive=True):
-            _write_pending_changes_unlocked(changes)
-    except Exception as e:
-        print(f"Error saving pending changes: {e}")
+    """Load shared pending changes without exposing their raw values."""
+    return change_tracker.load_pending()
 
 def track_setting_change(field, value):
     """Track a setting change for restart notification"""
@@ -1708,20 +1610,7 @@ def track_setting_change(field, value):
 
 def track_setting_changes_bulk(changes: dict):
     """Track multiple setting changes with one atomic write."""
-    if not changes:
-        return
-
-    safe_changes = _redact_setting_values(changes)
-    with _pending_changes_lock_context(exclusive=True):
-        pending_changes = _read_pending_changes_unlocked()
-        ts = time.time()
-        for field, value in safe_changes.items():
-            pending_changes[field] = {
-                'value': value,
-                'timestamp': ts,
-                'revision': uuid.uuid4().hex,
-            }
-        _write_pending_changes_unlocked(pending_changes)
+    change_tracker.track_changes(_redact_setting_values(changes))
 
 
 def _pending_tracking_failure(tracked=False):
@@ -1750,29 +1639,8 @@ def get_pending_changes():
     }
 
 def clear_pending_changes():
-    """Clear pending changes after restart"""
-    try:
-        with _pending_changes_lock_context(exclusive=True):
-            if os.path.exists(PENDING_CHANGES_FILE):
-                os.remove(PENDING_CHANGES_FILE)
-            temp_path = PENDING_CHANGES_FILE + '.tmp'
-            if os.path.exists(temp_path):
-                os.remove(temp_path)
-    except Exception as e:
-        print(f"Error clearing pending changes: {e}")
-
-
-def clear_pending_snapshot(snapshot):
-    """Remove only entries unchanged since the restart request's snapshot."""
-    with _pending_changes_lock_context(exclusive=True):
-        pending = _read_pending_changes_unlocked()
-        for field, entry in snapshot.items():
-            if field in pending and pending[field] == entry:
-                del pending[field]
-        if pending:
-            _write_pending_changes_unlocked(pending)
-        elif os.path.exists(PENDING_CHANGES_FILE):
-            os.remove(PENDING_CHANGES_FILE)
+    """Clear shared tracking; callers must report failures explicitly."""
+    change_tracker.clear_pending()
 
 
 @app.route("/api/settings/pending")
@@ -1811,9 +1679,7 @@ def apply_and_restart():
                         'action': 'restart',
                         'restart_requested': True,
                         'coalesced': True,
-                        'changes_requested': {},
-                        # Compatibility alias: this does not confirm activation.
-                        'changes_applied': {}
+                        'changes_requested': {}
                     })
                 outcome = 'success'
                 return jsonify({
@@ -1823,13 +1689,7 @@ def apply_and_restart():
                     'restart_requested': False,
                 })
 
-            # Keep the consumer from removing the request between the check and
-            # snapshot clearing. It uses this same lock before consuming.
-            with _restart_request_lock_context(exclusive=True):
-                coalesced = os.path.exists(RESTART_REQUEST_FILE)
-                if not coalesced:
-                    _write_restart_request_unlocked('restart_service')
-                clear_pending_snapshot(snapshot)
+            coalesced = change_tracker.request_restart(snapshot)
 
             if coalesced:
                 outcome = 'coalesced'
@@ -1839,9 +1699,7 @@ def apply_and_restart():
                     'action': 'restart',
                     'restart_requested': True,
                     'coalesced': True,
-                    'changes_requested': changes['changes'],
-                    # Compatibility alias: this does not confirm activation.
-                    'changes_applied': changes['changes']
+                    'changes_requested': changes['changes']
                 })
 
             restart_message = f'Restart requested for {changes["count"]} changed setting(s)'
@@ -1852,9 +1710,7 @@ def apply_and_restart():
                 'message': restart_message,
                 'action': 'restart',
                 'restart_requested': True,
-                'changes_requested': changes['changes'],
-                # Compatibility alias: this does not confirm activation.
-                'changes_applied': changes['changes']
+                'changes_requested': changes['changes']
             })
     except TimeoutError:
         outcome = 'busy'
@@ -2484,11 +2340,6 @@ def create_backup():
         
     except Exception as e:
         raise Exception(f'Backup creation failed: {str(e)}')
-
-
-# Old separate reload/restart endpoints replaced by unified apply-and-restart
-# @app.route("/api/settings/reload", methods=["POST"])
-# @app.route("/api/service/restart", methods=["POST"])
 
 
 # Allowed documentation files exposed through the Docs tab

@@ -48,10 +48,10 @@ class SettingsManager:
         except json.JSONDecodeError as e:
             raise ValueError(f"Invalid JSON in schema file: {e}")
     
-    def load_user_settings(self):
+    def load_user_settings(self, *, strict: bool = False):
         """Reload an atomic disk snapshot, discarding any staged changes."""
         with self._state_lock:
-            self._user_settings = self._read_user_settings_from_disk()
+            self._user_settings = self._read_user_settings_from_disk(strict=strict)
             self._dirty_paths.clear()
 
     def _read_user_settings_from_disk(self, strict: bool = False) -> Dict:
@@ -196,10 +196,6 @@ class SettingsManager:
                 self._dirty_paths.discard(path)
                 return True
 
-    def save_settings(self):
-        """Backwards-compatible alias for saving user settings."""
-        self.save_user_settings()
-    
     def _get_nested_value(self, data: Dict, path: str) -> Any:
         """Get a nested value using dot notation path."""
         keys = path.split('.')
@@ -367,23 +363,21 @@ class SettingsManager:
                     self._extract_ui_schema(value, current_path, result)
     
     def __getitem__(self, path: str) -> Any:
-        """Dictionary-style access for backwards compatibility."""
+        """Read a setting by its dotted path."""
         return self.get(path)
     
     def __setitem__(self, path: str, value: Any):
-        """Dictionary-style setting for backwards compatibility."""
+        """Persist a setting by its dotted path."""
         self.set(path, value)
     
     def get_dict(self):
-        """Get all settings as a nested dictionary for backwards compatibility."""
+        """Return a nested settings view for camera state initialization."""
         return SettingsDict(self)
 
 
-# Backwards compatibility interface that mimics the old defaultsettings dictionary
 class SettingsDict:
     """
-    Dictionary-like interface for backwards compatibility with existing code.
-    Provides the same interface as the old defaultsettings dictionary.
+    Dictionary-like settings view used by camera state initialization.
     """
     
     def __init__(self, settings_manager: SettingsManager):
@@ -448,31 +442,5 @@ class SettingsDict:
         return self._cache.values()
 
 
-# Global instances for easy import
+# Shared settings manager
 settings_manager = SettingsManager()
-defaultsettings = SettingsDict(settings_manager)
-
-# For direct access patterns
-def get_setting(path: str, default: Any = None) -> Any:
-    """Direct function access to settings."""
-    return settings_manager.get(path, default)
-
-def set_setting(path: str, value: Any, save: bool = True):
-    """Direct function to set settings."""
-    settings_manager.set(path, value, save)
-
-if __name__ == "__main__":
-    # Example usage
-    print("=== Settings Manager Example ===")
-    
-    # Access like old dictionary
-    print(f"Log Level: {defaultsettings['LogLevel']}")
-    print(f"Camera Resolution: {defaultsettings['Cam']['resolution']}")
-    
-    # Access using manager directly
-    print(f"Light Level: {settings_manager.get('Light')}")
-    print(f"CPU Temp Check: {settings_manager.get('CheckCpuTemp')}")
-    
-    # Set a value
-    settings_manager.set('Light', 75, save=False)
-    print(f"New Light Level: {settings_manager.get('Light')}")

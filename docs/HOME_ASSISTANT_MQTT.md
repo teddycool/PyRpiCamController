@@ -42,9 +42,62 @@ The retained JSON state uses `schema_version: 1` and contains:
 - `system`: measured CPU utilization percent, one-minute load average, used memory percent, CPU and DS18B20 environment temperatures in Celsius, disk used percent, and free bytes for the configured image-storage filesystem (or `/` when that location is unavailable).
 - `mode`: `cam` or `stream`.
 - `camera`: configured remote-image publishing flag (true when URL publishing or file publishing to the configured path is enabled), configured camera resolution in pixels, and capture interval in seconds.
-- `stream`: configured stream resolution, measured actual FPS, recorder enabled state, and YouTube Live enabled state.
+- `stream`: configured stream resolution, measured actual FPS, and the recorder/YouTube enabled flags from the camera's loaded settings.
 
 Configured flags describe settings, not guaranteed runtime success. Actual FPS is `null` outside Stream mode or when the stream metric cannot be read. The first CPU-utilization sample is `null` because utilization requires two `/proc/stat` samples. Missing or stale temperatures are `null`; unavailable values are not represented as zero. The one-minute load average is distinct from CPU utilization and can exceed 100% on multi-core systems.
+
+## Saved and loaded settings state
+
+The camera publishes a separate retained QoS 1 JSON snapshot to `<base_topic>/settings/state`. Home Assistant controls read **saved** values from this topic, rather than treating the camera's loaded configuration as the latest saved value. The controls expose the same snapshot as attributes so loaded values can be inspected.
+
+Example after saving a new interval, before restart:
+
+```json
+{
+  "schema_version": 1,
+  "saved": {"mode": "Cam", "capture_interval": 300, "recording": false, "youtube": false},
+  "loaded": {"mode": "Cam", "capture_interval": 60, "recording": false, "youtube": false},
+  "pending_changes": true,
+  "tracked_changes": 1,
+  "restart_requested": false
+}
+```
+
+- `saved`: a fresh disk snapshot of only the four allowlisted controls.
+- `loaded`: the settings captured when the initialized camera creates its MQTT sender. Saving or requesting restart does not change them; a new camera process captures its newly loaded settings.
+- `pending_changes`: true when tracked changes exist or any of the four saved values differs from its loaded value. It remains true after Apply clears tracking if the saved settings have not yet been loaded.
+- `tracked_changes`: the number of pending entries, including Web GUI changes outside the MQTT allowlist.
+- `restart_requested`: whether a request is currently queued, not confirmation of a completed restart.
+
+Discovery includes diagnostic binary sensors **Settings pending** and **Restart requested**. Missing/invalid settings and failed tracking reads are represented by `null`, not false success; affected controls or diagnostics become unavailable. Secrets and arbitrary settings are not included.
+
+Settings state refreshes at the telemetry interval and immediately after processed MQTT commands; reconnects also refresh it. Web GUI/external saves are observed at the next periodic refresh. Individual settings/tracking/restart observations are not an atomic transaction. Retained state can be stale while the camera is offline; use availability. Loaded recorder/YouTube flags are not proof their processes are running or producing output.
+
+## Home Assistant controls
+
+When MQTT telemetry is enabled, the camera service also subscribes to an allowlisted set of command topics. Commands are processed by the camera service only, preventing duplicate subscribers between Web GUI workers.
+
+The discovery controls use these topics:
+
+- `<base_topic>/command/mode`: `Cam` or `Stream`
+- `<base_topic>/command/capture_interval`: integer from 1 to 3600 seconds
+- `<base_topic>/command/recording`: `ON` or `OFF`
+- `<base_topic>/command/youtube`: `ON` or `OFF`
+- `<base_topic>/command/apply`: exact payload `PRESS`
+- `<base_topic>/command/config`: JSON object containing one or more allowlisted fields
+- `<base_topic>/command_ack`: JSON acknowledgement or rejection
+
+For a batch, the JSON keys are the settings paths, for example:
+
+```json
+{"Mode":"Stream","Cam.timeslot":300,"Cam.publishers.recorder.publish":true}
+```
+
+Individual setting commands and batch commands persist values and mark them as pending. The Apply control requests a camera service restart but does not claim that the restart has already completed. Retained command messages are ignored. Unknown fields, malformed JSON and out-of-range values are rejected with a safe acknowledgement.
+
+MQTT and Web GUI commands share `Settings/change_tracker.py` for pending changes and restart requests; the running camera uses it to consume requests. Concurrent Apply requests coalesce while queued, and later pending revisions survive snapshot clearing. The camera prepares `pi`-owned tracking files at initialization so the root-run camera and `pi`-run Web GUI can cooperate. Restart the updated camera once to repair legacy tracking-file ownership before using the GUI. See [the unified settings guide](../Settings/UNIFIED_SETTINGS_GUIDE.md#shared-tracking-and-restart-coordination).
+
+Home Assistant discovery publishes a mode select, capture interval number, recording-enabled switch, YouTube-enabled switch, Apply button and two diagnostic binary sensors. Broker ACLs should allow command access only for the device's command topics and retain no secrets or arbitrary-setting commands. Allow the camera to publish the separate settings-state topic as well as telemetry.
 
 ## Extending the entity set
 
