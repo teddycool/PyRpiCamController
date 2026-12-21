@@ -51,5 +51,5 @@ def test_rendered_baselines_are_safe_and_sensitive_values_are_not_rendered():
         assert parser.inputs[name]['value'] == ''
     assert 'do-not-render-password' not in rendered
     assert 'do-not-render-token' not in rendered
-    assert 'mqttBrokerPassword' in parser.inputs
+    assert 'mqttBrokerPassword' not in parser.inputs
     assert 'mqttBrokerPassword' not in parser.groups

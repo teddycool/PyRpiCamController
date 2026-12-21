@@ -549,6 +549,7 @@ SECTION_ORDER = [
     'System',
     'Camera',
     'Stream',
+    'Home Assistant MQTT',
     'YouTube Live',
     'Updates (OTA)',
     'Storage',
@@ -1124,9 +1125,9 @@ def _derive_fs_health_from_logs(max_signals: int = 40):
 
 @app.route("/", methods=["GET"])
 def index():
-    """Main settings form with basic/advanced tabs."""
+    """Render the status, settings, and documentation tabs."""
     level = request.args.get('level', 'status')  # Default to status overview
-    if level not in {'status', 'basic', 'advanced', 'metrics', 'docs'}:
+    if level not in {'status', 'basic', 'advanced', 'homeassistant', 'metrics', 'docs'}:
         level = 'status'
     current_lang = _resolve_webgui_lang()
     i18n = _load_webgui_i18n(current_lang)

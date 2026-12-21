@@ -41,7 +41,7 @@ At camera initialization, root repairs ownership and modes of existing tracking 
 
 Saving settings and tracking remain separate operations, not a transaction. Pending entries describe requested settings changes, not confirmed running state.
 
-Home Assistant receives a separate saved/loaded settings snapshot at `<base_topic>/settings/state`. Its controls display saved values; loaded values stay fixed until a new camera process loads settings. Pending state also detects differences between the four allowlisted saved/loaded settings after Apply clears tracking. Neither loaded flags nor queued restart requests confirm actual recording or streaming. See [the MQTT guide](../docs/HOME_ASSISTANT_MQTT.md#saved-and-loaded-settings-state).
+Home Assistant receives a separate saved/loaded settings snapshot at `<base_topic>/settings/state`. Its controls display saved values; loaded values stay fixed until a new camera process loads settings. Pending state also detects differences between the five allowlisted saved/loaded settings (including light level) after Apply clears tracking. Neither loaded values nor queued restart requests confirm actual hardware output, recording or streaming. See [the MQTT guide](../docs/HOME_ASSISTANT_MQTT.md#saved-and-loaded-settings-state).
 
 ## Hardware versus Web-Editable
 

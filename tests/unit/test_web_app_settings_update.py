@@ -14,6 +14,48 @@ sys.path.insert(0, os.path.join(project_root, 'WebGui'))
 import web_app
 
 
+def test_home_assistant_settings_have_a_dedicated_beta_tab():
+    client = web_app.app.test_client()
+    homeassistant_response = client.get('/?level=homeassistant&lang=en')
+    assert homeassistant_response.status_code == 200
+    homeassistant_html = homeassistant_response.get_data(as_text=True)
+    assert 'The Home Assistant integration is in beta status.' in homeassistant_html
+    assert 'id="mqttBrokerPassword"' in homeassistant_html
+    for field in (
+        "TelemetryMQTT.enabled",
+        "TelemetryMQTT.host",
+        "TelemetryMQTT.port",
+        "TelemetryMQTT.username",
+        "TelemetryMQTT.device_id",
+        "TelemetryMQTT.device_name",
+        "TelemetryMQTT.discovery_prefix",
+        "TelemetryMQTT.base_topic",
+        "TelemetryMQTT.interval_seconds",
+    ):
+        assert f'data-field="{field}"' in homeassistant_html
+
+    tabs_html = homeassistant_html.split('<div class="tabs">', 1)[1].split("</div>", 1)[0]
+    assert tabs_html.index("level=advanced") < tabs_html.index("level=homeassistant")
+    assert tabs_html.index("level=homeassistant") < tabs_html.index("level=metrics")
+
+    advanced_response = client.get('/?level=advanced&lang=en')
+    advanced_html = advanced_response.get_data(as_text=True)
+    assert advanced_response.status_code == 200
+    assert 'id="mqttBrokerPassword"' not in advanced_html
+    for field in (
+        "TelemetryMQTT.enabled",
+        "TelemetryMQTT.host",
+        "TelemetryMQTT.port",
+        "TelemetryMQTT.username",
+        "TelemetryMQTT.device_id",
+        "TelemetryMQTT.device_name",
+        "TelemetryMQTT.discovery_prefix",
+        "TelemetryMQTT.base_topic",
+        "TelemetryMQTT.interval_seconds",
+    ):
+        assert f'data-field="{field}"' not in advanced_html
+
+
 def test_settings_debug_does_not_expose_file_content(tmp_path, monkeypatch):
     settings_dir = tmp_path / 'Settings'
     settings_dir.mkdir()

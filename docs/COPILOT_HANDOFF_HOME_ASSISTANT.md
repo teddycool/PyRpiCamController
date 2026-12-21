@@ -46,21 +46,22 @@ The implemented allowlist is:
 | --- | --- |
 | Mode selector | `Mode`: `Cam` or `Stream` |
 | Capture interval | `Cam.timeslot`: integer 1–3600 seconds |
+| Light level number | `Light`: integer 0–100 percent |
 | Recording switch | `Cam.publishers.recorder.publish` |
 | YouTube switch | `Cam.publishers.youtube.publish` |
 | Apply/restart trigger | Request camera service restart after settings are saved |
 
 The implementation uses a single command subscriber in the camera process, strict schema-style validation, retained-command rejection, JSON acknowledgements and shared pending/restart tracking. Individual and batched commands persist settings but do not restart immediately. Apply writes the existing restart request. Do not expose arbitrary settings, secrets or shell commands. Broker ACLs and live replay behavior still require deployment validation.
 
-Settings reporting now publishes retained QoS 1 `<base_topic>/settings/state`, separating allowlisted `saved` values from the sender's frozen `loaded` configuration, with `pending_changes`, `tracked_changes` and `restart_requested`. Home Assistant controls use saved values and expose loaded settings as attributes; diagnostic binary sensors report pending changes and queued restart. MQTT commands trigger an immediate worker refresh, while GUI/external saves are observed periodically. Read failures become null/unavailable, not default values. Existing telemetry is unchanged; loaded settings still do not prove recording/streaming success.
+Settings reporting now publishes retained QoS 1 `<base_topic>/settings/state`, separating allowlisted `saved` values (including light level) from the sender's frozen `loaded` configuration, with `pending_changes`, `tracked_changes` and `restart_requested`. Home Assistant controls use saved values and expose loaded settings as attributes; diagnostic binary sensors report pending changes and queued restart. MQTT commands trigger an immediate worker refresh, while GUI/external saves are observed periodically. Read failures become null/unavailable, not default values. Existing telemetry is unchanged; loaded settings still do not prove hardware output, recording or streaming success.
 
 ## Validation and deployment status
 
+- 2026-12-21 Light-level Home Assistant number control: 54 focused Python unit tests passed on Raspberry Pi `192.168.68.123`; camera and web services restarted, both active, and the web interface returned HTTP 200. `LightBox` is enabled on this device. Home Assistant entity appearance and physical PWM response still need the operator's live check. The change is deployed but not committed or pushed.
 - Latest local validation (2026-12-20, settings reporting): **205 Python unit tests and 8 frontend JavaScript tests passed**. Pylance syntax checks for TelemetryMQTT and SettingsManager, SettingsManager reload signature compatibility and `git diff --check` passed. Tests cover save/apply/restart state separation, command-triggered and external/reconnect refreshes, null/error handling and discovery templates. Tracking tests also cover independent processes, mixed GUI/MQTT saves, simultaneous Apply, snapshot/consumer races and mocked root-to-`pi` ownership policy. Actual cross-user permissions on a camera remain unverified.
 - Python tests: `.venv/bin/python -m pytest -q tests/unit`. Frontend behavior tests: `node --test tests/unit/settings_form_frontend.test.js`; in the previous environment Node was available at `.venv/bin/node` after installing `nodejs-wheel` into that local virtual environment. The other computer may need its own compatible Python environment and Node runtime; do not assume a Dropbox-synced virtual environment is portable.
 - Useful tests include `tests/unit/test_change_tracker.py`, `test_telemetry_mqtt.py`, `test_telemetry_mqtt_web.py`, `test_settings_persistence.py`, `test_web_app_settings_update.py`, `test_web_app_service_actions.py`, `test_settings_form_render.py`, `settings_form_frontend.test.js`, and `test_hardware_metadata_lifecycle.py`.
-- An earlier MQTT telemetry implementation was directly synced to camera `192.168.1.103` and its camera/web services and streaming were checked. The later grouped discovery/metadata changes and Web GUI concurrency fixes were **not** deployed or verified against a live broker/Home Assistant. The camera was offline during the later work; its present availability is unknown. A DS18B20 startup detection error was seen previously even though a 1-Wire device later appeared.
-- No live testing, deployment, commit, or push is implied by unit-test success. Check reachability and obtain the user's intent before performing deployment or changing live broker/device state.
+- Historical note: an earlier MQTT telemetry implementation was synced to camera `192.168.1.103`; later grouped discovery/metadata and Web GUI concurrency changes were not verified against a live broker/Home Assistant on that older target. A DS18B20 startup detection error was seen previously even though a 1-Wire device later appeared.
 
 ## First steps for the next Copilot session
 

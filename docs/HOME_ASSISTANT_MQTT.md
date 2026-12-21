@@ -1,6 +1,6 @@
 # Home Assistant MQTT telemetry
 
-PyRpiCamController can publish retained telemetry and Home Assistant MQTT discovery configuration. The feature is disabled by default. Configure it under **Settings → Advanced → Home Assistant MQTT**, save the settings, then apply/restart the camera service. A broker password can be saved separately on the same page; it is not included in the normal settings JSON, settings API responses, logs, or page HTML. The credential file is created with mode `0600` and is excluded from Git.
+PyRpiCamController can publish retained telemetry and Home Assistant MQTT discovery configuration. The feature is disabled by default and currently in beta. Configure it under the **Home Assistant** tab immediately to the right of **Advanced Settings**, save the settings, then apply/restart the camera service. A broker password can be saved separately on the same page; it is not included in the normal settings JSON, settings API responses, logs, or page HTML. The credential file is created with mode `0600` and is excluded from Git.
 
 The Web GUI's **Publish Home Assistant discovery** action publishes the retained discovery entities once. The camera service publishes state at the configured interval and handles retained online/offline availability. The discovery action uses a separate, short-lived MQTT client and has a bounded timeout. It can be used to refresh discovery independently of restarting the camera service.
 
@@ -55,17 +55,17 @@ Example after saving a new interval, before restart:
 ```json
 {
   "schema_version": 1,
-  "saved": {"mode": "Cam", "capture_interval": 300, "recording": false, "youtube": false},
-  "loaded": {"mode": "Cam", "capture_interval": 60, "recording": false, "youtube": false},
+  "saved": {"mode": "Cam", "capture_interval": 300, "light_level": 60, "recording": false, "youtube": false},
+  "loaded": {"mode": "Cam", "capture_interval": 60, "light_level": 60, "recording": false, "youtube": false},
   "pending_changes": true,
   "tracked_changes": 1,
   "restart_requested": false
 }
 ```
 
-- `saved`: a fresh disk snapshot of only the four allowlisted controls.
+- `saved`: a fresh disk snapshot of only the five allowlisted controls.
 - `loaded`: the settings captured when the initialized camera creates its MQTT sender. Saving or requesting restart does not change them; a new camera process captures its newly loaded settings.
-- `pending_changes`: true when tracked changes exist or any of the four saved values differs from its loaded value. It remains true after Apply clears tracking if the saved settings have not yet been loaded.
+- `pending_changes`: true when tracked changes exist or any of the five saved values differs from its loaded value. It remains true after Apply clears tracking if the saved settings have not yet been loaded.
 - `tracked_changes`: the number of pending entries, including Web GUI changes outside the MQTT allowlist.
 - `restart_requested`: whether a request is currently queued, not confirmation of a completed restart.
 
@@ -81,6 +81,7 @@ The discovery controls use these topics:
 
 - `<base_topic>/command/mode`: `Cam` or `Stream`
 - `<base_topic>/command/capture_interval`: integer from 1 to 3600 seconds
+- `<base_topic>/command/light_level`: integer from 0 to 100 percent
 - `<base_topic>/command/recording`: `ON` or `OFF`
 - `<base_topic>/command/youtube`: `ON` or `OFF`
 - `<base_topic>/command/apply`: exact payload `PRESS`
@@ -90,14 +91,14 @@ The discovery controls use these topics:
 For a batch, the JSON keys are the settings paths, for example:
 
 ```json
-{"Mode":"Stream","Cam.timeslot":300,"Cam.publishers.recorder.publish":true}
+{"Mode":"Stream","Cam.timeslot":300,"Light":45,"Cam.publishers.recorder.publish":true}
 ```
 
 Individual setting commands and batch commands persist values and mark them as pending. The Apply control requests a camera service restart but does not claim that the restart has already completed. Retained command messages are ignored. Unknown fields, malformed JSON and out-of-range values are rejected with a safe acknowledgement.
 
 MQTT and Web GUI commands share `Settings/change_tracker.py` for pending changes and restart requests; the running camera uses it to consume requests. Concurrent Apply requests coalesce while queued, and later pending revisions survive snapshot clearing. The camera prepares `pi`-owned tracking files at initialization so the root-run camera and `pi`-run Web GUI can cooperate. Restart the updated camera once to repair legacy tracking-file ownership before using the GUI. See [the unified settings guide](../Settings/UNIFIED_SETTINGS_GUIDE.md#shared-tracking-and-restart-coordination).
 
-Home Assistant discovery publishes a mode select, capture interval number, recording-enabled switch, YouTube-enabled switch, Apply button and two diagnostic binary sensors. Broker ACLs should allow command access only for the device's command topics and retain no secrets or arbitrary-setting commands. Allow the camera to publish the separate settings-state topic as well as telemetry.
+Home Assistant discovery publishes a mode select, capture interval and light-level numbers, recording-enabled and YouTube-enabled switches, Apply button and two diagnostic binary sensors. The light-level control reports the saved value; its attributes include the loaded value, which is used after Apply requests a camera service restart. These settings report configuration, not measured PWM output or proof that the physical light is working. Broker ACLs should allow command access only for the device's command topics and retain no secrets or arbitrary-setting commands. Allow the camera to publish the separate settings-state topic as well as telemetry.
 
 ## Extending the entity set
 

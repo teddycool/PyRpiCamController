@@ -372,6 +372,7 @@ def test_control_discovery_allowlist_and_validation(tmp_path):
     assert set(controls) == {
         "homeassistant/select/cam_1/camera_mode/config",
         "homeassistant/number/cam_1/capture_interval/config",
+        "homeassistant/number/cam_1/light_level/config",
         "homeassistant/switch/cam_1/recording/config",
         "homeassistant/switch/cam_1/youtube_live/config",
         "homeassistant/button/cam_1/apply_settings/config",
@@ -379,13 +380,21 @@ def test_control_discovery_allowlist_and_validation(tmp_path):
         "homeassistant/binary_sensor/cam_1/restart_requested/config",
     }
     assert controls["homeassistant/select/cam_1/camera_mode/config"]["options"] == ["Cam", "Stream"]
+    light = controls["homeassistant/number/cam_1/light_level/config"]
+    assert light["command_topic"] == "pyrpicam/cam_1/command/light_level"
+    assert (light["min"], light["max"], light["step"], light["unit_of_measurement"]) == (0, 100, 1, "%")
     assert telemetry.validate_control("Mode", "Cam") == "Cam"
     assert telemetry.validate_control("Cam.timeslot", "300") == 300
+    assert telemetry.validate_control("Light", "0") == 0
+    assert telemetry.validate_control("Light", 100) == 100
     assert telemetry.validate_control("Cam.publishers.recorder.publish", "ON") is True
     with pytest.raises(ValueError):
         telemetry.validate_control("Mode", "Stop")
     with pytest.raises(ValueError):
         telemetry.validate_control("Cam.timeslot", "3601")
+    for invalid_light_level in (-1, 101, True, 50.5, "50.5"):
+        with pytest.raises(ValueError):
+            telemetry.validate_control("Light", invalid_light_level)
     with pytest.raises(ValueError):
         telemetry.validate_control("Cam.publishers.youtube.publish", "maybe")
     with pytest.raises(ValueError):
@@ -397,6 +406,7 @@ def test_apply_control_changes_persists_and_tracks(tmp_path, monkeypatch):
     user = tmp_path / "user.json"
     schema.write_text(json.dumps({"settings": {
         "Mode": {"value": "Cam", "type": "enum", "options": ["Cam", "Stream"]},
+        "Light": {"value": 60, "type": "int", "min": 0, "max": 100},
         "Cam": {
             "timeslot": {"value": 60, "type": "int", "min": 1, "max": 3600},
             "publishers": {
@@ -411,14 +421,17 @@ def test_apply_control_changes_persists_and_tracks(tmp_path, monkeypatch):
     result = telemetry.apply_control_changes(manager, {
         "Mode": "Stream",
         "Cam.timeslot": 300,
+        "Light": 35,
         "Cam.publishers.recorder.publish": True,
     })
     assert result["Mode"] == "Stream"
     assert result["Cam.timeslot"] == 300
+    assert result["Light"] == 35
     assert tracked == [result]
     reloaded = telemetry.SettingsManager(str(schema), str(user))
     assert reloaded.get("Mode") == "Stream"
     assert reloaded.get("Cam.timeslot") == 300
+    assert reloaded.get("Light") == 35
     assert reloaded.get("Cam.publishers.recorder.publish") is True
     with pytest.raises(ValueError):
         telemetry.apply_control_changes(manager, {"Unknown.setting": True})
@@ -437,12 +450,14 @@ def test_control_subscriber_rejects_retained_and_publishes_ack(monkeypatch, cont
     assert {topic for topic, _ in client.subscriptions} >= {
         "pyrpicam/cam/command/mode",
         "pyrpicam/cam/command/capture_interval",
+        "pyrpicam/cam/command/light_level",
         "pyrpicam/cam/command/recording",
         "pyrpicam/cam/command/youtube",
         "pyrpicam/cam/command/config",
         "pyrpicam/cam/command/apply",
     }
     sender._handle_control_message(client, "pyrpicam/cam/command/mode", b"Cam", retained=True)
+    sender._handle_control_message(client, "pyrpicam/cam/command/light_level", b"40", retained=True)
     assert not any(message[0].endswith("/command_ack") for message in client.messages)
 
     monkeypatch.setattr(telemetry, "apply_control_changes",
@@ -450,23 +465,31 @@ def test_control_subscriber_rejects_retained_and_publishes_ack(monkeypatch, cont
     sender._handle_control_message(client, "pyrpicam/cam/command/mode", b"Cam", retained=False)
     ack = json.loads(next(message[1] for message in client.messages if message[0].endswith("/command_ack")))
     assert ack["status"] == "stored" and ack["value"] == "Cam"
+    sender._handle_control_message(client, "pyrpicam/cam/command/light_level", b"40", retained=False)
+    ack = json.loads([message[1] for message in client.messages if message[0].endswith("/command_ack")][-1])
+    assert ack["status"] == "stored" and ack["value"] == 40
 
 
 def test_settings_state_distinguishes_saved_loaded_and_queued_restart(control_settings):
     manager = control_settings
     loaded = telemetry.control_settings_snapshot(manager)
-    assert loaded == {"mode": "Cam", "capture_interval": 60, "recording": False, "youtube": False}
+    assert loaded == {
+        "mode": "Cam", "capture_interval": 60, "light_level": 60, "recording": False, "youtube": False,
+    }
     initial = telemetry.build_settings_state(manager, loaded)
     assert initial["saved"] == initial["loaded"] == loaded
     assert initial["pending_changes"] is False
 
     telemetry.apply_control_changes(manager, {
-        "Mode": "Stream", "Cam.timeslot": 300, "Cam.publishers.recorder.publish": True,
+        "Mode": "Stream", "Cam.timeslot": 300, "Light": 35,
+        "Cam.publishers.recorder.publish": True,
     })
     saved = telemetry.build_settings_state(manager, loaded)
-    assert saved["saved"] == {"mode": "Stream", "capture_interval": 300, "recording": True, "youtube": False}
+    assert saved["saved"] == {
+        "mode": "Stream", "capture_interval": 300, "light_level": 35, "recording": True, "youtube": False,
+    }
     assert saved["loaded"] == loaded
-    assert saved["tracked_changes"] == 3
+    assert saved["tracked_changes"] == 4
     assert saved["pending_changes"] is True
     assert saved["restart_requested"] is False
 
@@ -512,16 +535,21 @@ def test_settings_state_reports_unknown_instead_of_false_success(control_setting
 def test_control_discovery_reads_saved_values_and_exposes_loaded_attributes(control_settings):
     manager = control_settings
     loaded = telemetry.control_settings_snapshot(manager)
-    telemetry.apply_control_changes(manager, {"Mode": "Stream", "Cam.publishers.recorder.publish": True})
+    telemetry.apply_control_changes(manager, {
+        "Mode": "Stream", "Light": 45, "Cam.publishers.recorder.publish": True,
+    })
     state = telemetry.build_settings_state(manager, loaded)
     configs = dict(telemetry.control_discovery_configs(telemetry.TelemetryConfig("cam")))
     mode = configs["homeassistant/select/cam/camera_mode/config"]
+    light = configs["homeassistant/number/cam/light_level/config"]
     recording = configs["homeassistant/switch/cam/recording/config"]
     pending = configs["homeassistant/binary_sensor/cam/pending_changes/config"]
     environment = Environment()
-    assert mode["state_topic"] == recording["state_topic"] == "pyrpicam/cam/settings/state"
+    assert mode["state_topic"] == light["state_topic"] == recording["state_topic"] == "pyrpicam/cam/settings/state"
     assert mode["json_attributes_topic"] == mode["state_topic"]
     assert environment.from_string(mode["value_template"]).render(value_json=state) == "Stream"
+    assert environment.from_string(light["value_template"]).render(value_json=state) == "45"
+    assert state["loaded"]["light_level"] == 60
     assert environment.from_string(recording["value_template"]).render(value_json=state) == "ON"
     assert environment.from_string(pending["value_template"]).render(value_json=state) == "ON"
     state["saved"]["recording"] = None

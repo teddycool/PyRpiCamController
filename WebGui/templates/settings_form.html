@@ -195,7 +195,7 @@ The project is licensed under GNU GPLv3, check the LICENSE file for details.
             border-bottom: 2px solid var(--border-light);
             background: var(--background-white);
             border-radius: 8px 8px 0 0;
-            overflow: hidden;
+            overflow-x: auto;
         }
         .tab {
             padding: 15px 28px;
@@ -207,6 +207,16 @@ The project is licensed under GNU GPLv3, check the LICENSE file for details.
             font-weight: 600;
             transition: all 0.3s ease;
             position: relative;
+            flex-shrink: 0;
+            white-space: nowrap;
+        }
+        .ha-beta-banner {
+            background: #fff3cd;
+            border: 1px solid #ffc107;
+            color: #856404;
+            padding: 14px 16px;
+            border-radius: 4px;
+            margin-bottom: 20px;
         }
         .tab.active {
             background: linear-gradient(135deg, var(--primary-color) 0%, var(--secondary-color) 100%);
@@ -1275,19 +1285,20 @@ The project is licensed under GNU GPLv3, check the LICENSE file for details.
         </div>
         <div class="device-actions-status" id="deviceActionsStatus">{{ i18n.get('device', {}).get('status_ready', 'Ready to stop/start the camera service, restart, or shut down the camera device.') }}</div>
         
-        <!-- Status/Basic/Advanced/Docs Tabs -->
+        <!-- Status/Basic/Advanced/Home Assistant/Metrics/Docs Tabs -->
         <div class="tabs">
             <a href="/?level=status&lang={{ current_lang }}" class="tab {% if current_level == 'status' %}active{% endif %}">{{ i18n.get('tabs', {}).get('status', 'Status') }}</a>
             <a href="/?level=basic&lang={{ current_lang }}" class="tab {% if current_level == 'basic' %}active{% endif %}">{{ i18n.get('tabs', {}).get('basic', 'Basic Settings') }}</a>
             <a href="/?level=advanced&lang={{ current_lang }}" class="tab {% if current_level == 'advanced' %}active{% endif %}">{{ i18n.get('tabs', {}).get('advanced', 'Advanced Settings') }}</a>
+            <a href="/?level=homeassistant&lang={{ current_lang }}" class="tab {% if current_level == 'homeassistant' %}active{% endif %}">{{ i18n.get('tabs', {}).get('homeassistant', 'Home Assistant') }}</a>
             <a href="/?level=metrics&lang={{ current_lang }}" class="tab {% if current_level == 'metrics' %}active{% endif %}">{{ i18n.get('tabs', {}).get('metrics', '📈 Metrics') }}</a>
             <a href="/?level=docs&lang={{ current_lang }}" class="tab {% if current_level == 'docs' %}active{% endif %}">{{ i18n.get('tabs', {}).get('docs', '📖 Docs') }}</a>
         </div>
         
-        <div style="background-color: {% if current_level == 'status' %}#e6f4ff{% elif current_level == 'basic' %}#d4edda{% elif current_level == 'advanced' %}#fff3cd{% elif current_level == 'metrics' %}#f3e8ff{% else %}#f0e6ff{% endif %}; 
-                    color: {% if current_level == 'status' %}#0c5460{% elif current_level == 'basic' %}#155724{% elif current_level == 'advanced' %}#856404{% elif current_level == 'metrics' %}#5b2c87{% else %}#4a235a{% endif %}; 
+        <div style="background-color: {% if current_level == 'status' %}#e6f4ff{% elif current_level == 'basic' %}#d4edda{% elif current_level == 'advanced' %}#fff3cd{% elif current_level == 'homeassistant' %}#f3e8ff{% elif current_level == 'metrics' %}#f3e8ff{% else %}#f0e6ff{% endif %};
+                    color: {% if current_level == 'status' %}#0c5460{% elif current_level == 'basic' %}#155724{% elif current_level == 'advanced' %}#856404{% elif current_level == 'homeassistant' %}#4a235a{% elif current_level == 'metrics' %}#5b2c87{% else %}#4a235a{% endif %};
                     padding: 15px; border-radius: 4px; margin-bottom: 20px;">
-            <strong>{% if current_level == 'status' %}{{ i18n.get('level', {}).get('status_title', 'Status') }}{% elif current_level == 'basic' %}{{ i18n.get('level', {}).get('basic_title', 'Basic Settings') }}{% elif current_level == 'advanced' %}{{ i18n.get('level', {}).get('advanced_title', 'Advanced Settings') }}{% elif current_level == 'metrics' %}{{ i18n.get('level', {}).get('metrics_title', 'Metrics') }}{% else %}{{ i18n.get('level', {}).get('docs_title', 'Documentation') }}{% endif %}:</strong>
+            <strong>{% if current_level == 'status' %}{{ i18n.get('level', {}).get('status_title', 'Status') }}{% elif current_level == 'basic' %}{{ i18n.get('level', {}).get('basic_title', 'Basic Settings') }}{% elif current_level == 'advanced' %}{{ i18n.get('level', {}).get('advanced_title', 'Advanced Settings') }}{% elif current_level == 'homeassistant' %}{{ i18n.get('level', {}).get('homeassistant_title', 'Home Assistant') }}{% elif current_level == 'metrics' %}{{ i18n.get('level', {}).get('metrics_title', 'Metrics') }}{% else %}{{ i18n.get('level', {}).get('docs_title', 'Documentation') }}{% endif %}:</strong>
             {% if current_level == 'status' %}
                 {{ i18n.get('level', {}).get('status_desc', 'Live status overview for streaming and OTA updates.') }}
                 <a href="/?level=basic&lang={{ current_lang }}" style="color: #0c5460; text-decoration: underline;">{{ i18n.get('level', {}).get('go_basic', 'Go to Basic Settings') }}</a>
@@ -1297,6 +1308,8 @@ The project is licensed under GNU GPLv3, check the LICENSE file for details.
             {% elif current_level == 'advanced' %}
                 {{ i18n.get('level', {}).get('advanced_desc', 'Advanced configuration options for experienced users.') }}
                 <a href="/?level=basic&lang={{ current_lang }}" style="color: #856404; text-decoration: underline;">{{ i18n.get('level', {}).get('back_basic', 'Back to Basic Settings') }}</a>
+            {% elif current_level == 'homeassistant' %}
+                {{ i18n.get('level', {}).get('homeassistant_desc', 'Configure Home Assistant MQTT integration settings.') }}
             {% elif current_level == 'metrics' %}
                 {{ i18n.get('level', {}).get('metrics_desc', 'Recent structured telemetry from the camera device.') }}
                 <a href="/?level=status&lang={{ current_lang }}" style="color: #5b2c87; text-decoration: underline;">{{ i18n.get('level', {}).get('back_status', 'Back to Status') }}</a>
@@ -1558,19 +1571,25 @@ The project is licensed under GNU GPLv3, check the LICENSE file for details.
                 </div>
             </div>
             {% else %}
-            {% if current_level == 'advanced' %}
+            {% if current_level == 'homeassistant' %}
+            <div class="ha-beta-banner" role="status">
+                <strong>{{ i18n.get('homeassistant', {}).get('beta_label', 'BETA') }}:</strong>
+                {{ i18n.get('homeassistant', {}).get('beta_message', 'The Home Assistant integration is in beta status. Settings and behavior may change.') }}
+            </div>
+            {% endif %}
+            {% if current_level == 'homeassistant' %}
             <div class="section">
-                <h2 class="section-title">Home Assistant MQTT credentials and discovery</h2>
+                <h2 class="section-title">{{ i18n.get('homeassistant', {}).get('section_title', 'Home Assistant MQTT credentials and discovery') }}</h2>
                 <div class="section-content">
                     <div class="form-group">
-                        <label for="mqttBrokerPassword">Broker password</label>
-                        <div class="description">Stored separately with owner-only file permissions. The saved value is never returned to or displayed by this page. Leave blank to keep the current password.</div>
+                        <label for="mqttBrokerPassword">{{ i18n.get('homeassistant', {}).get('broker_password', 'Broker password') }}</label>
+                        <div class="description">{{ i18n.get('homeassistant', {}).get('password_description', 'Stored separately with owner-only file permissions. The saved value is never returned to or displayed by this page. Leave blank to keep the current password.') }}</div>
                         <input type="password" id="mqttBrokerPassword" autocomplete="new-password">
                     </div>
                     <div style="display:flex;gap:10px;flex-wrap:wrap;">
-                        <button type="button" class="metrics-refresh-button" id="saveMqttPasswordBtn">Save password</button>
-                        <button type="button" class="metrics-refresh-button" id="clearMqttPasswordBtn">Clear password</button>
-                        <button type="button" class="metrics-refresh-button" id="publishMqttDiscoveryBtn">Publish Home Assistant discovery</button>
+                        <button type="button" class="metrics-refresh-button" id="saveMqttPasswordBtn">{{ i18n.get('homeassistant', {}).get('save_password', 'Save password') }}</button>
+                        <button type="button" class="metrics-refresh-button" id="clearMqttPasswordBtn">{{ i18n.get('homeassistant', {}).get('clear_password', 'Clear password') }}</button>
+                        <button type="button" class="metrics-refresh-button" id="publishMqttDiscoveryBtn">{{ i18n.get('homeassistant', {}).get('publish_discovery', 'Publish Home Assistant discovery') }}</button>
                     </div>
                     <div id="mqttActionStatus" role="status" aria-live="polite" style="margin-top:12px;"></div>
                 </div>

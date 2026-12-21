@@ -27,6 +27,7 @@
     "status": "Status",
     "basic": "Grundinställningar",
     "advanced": "Avancerade inställningar",
+    "homeassistant": "Home Assistant",
     "metrics": "📈 Mätvärden",
     "docs": "📖 Dokumentation"
   },
@@ -34,17 +35,29 @@
     "status_title": "Status",
     "basic_title": "Grundinställningar",
     "advanced_title": "Avancerade inställningar",
+    "homeassistant_title": "Home Assistant-inställningar",
     "metrics_title": "Mätvärden",
     "docs_title": "Dokumentation",
     "status_desc": "Liveöversikt för stream och OTA-uppdateringar.",
     "basic_desc": "Viktiga kamerainställningar för normal drift.",
     "advanced_desc": "Avancerade konfigurationsval för erfarna användare.",
+    "homeassistant_desc": "Konfigurera Home Assistant MQTT-integrationen.",
     "metrics_desc": "Senaste strukturerade telemetri från kameran.",
     "docs_desc": "Bläddra i guider och referensdokumentation.",
     "go_basic": "Gå till Grundinställningar",
     "need_more": "Behöver du fler alternativ?",
     "back_basic": "Tillbaka till Grundinställningar",
     "back_status": "Tillbaka till Status"
+  },
+  "homeassistant": {
+    "section_title": "Home Assistant MQTT-autentisering och upptäckt",
+    "beta_label": "BETA",
+    "beta_message": "Home Assistant-integrationen är i betastatus. Inställningar och funktioner kan ändras.",
+    "broker_password": "Brokerlösenord",
+    "password_description": "Lagras separat med filrättigheter endast för ägaren. Det sparade värdet visas aldrig på den här sidan. Lämna tomt för att behålla det aktuella lösenordet.",
+    "save_password": "Spara lösenord",
+    "clear_password": "Rensa lösenord",
+    "publish_discovery": "Publicera Home Assistant-upptäckt"
   },
   "device": {
     "stop_service": "⏹ Stoppa kameratjänst",

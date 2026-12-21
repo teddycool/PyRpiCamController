@@ -285,6 +285,7 @@ ENTITIES = (
 CONTROL_FIELDS = {
     "Mode": "enum",
     "Cam.timeslot": "interval",
+    "Light": "percentage",
     "Cam.publishers.recorder.publish": "bool",
     "Cam.publishers.youtube.publish": "bool",
 }
@@ -292,6 +293,7 @@ CONTROL_FIELDS = {
 CONTROL_STATE_KEYS = {
     "Mode": "mode",
     "Cam.timeslot": "capture_interval",
+    "Light": "light_level",
     "Cam.publishers.recorder.publish": "recording",
     "Cam.publishers.youtube.publish": "youtube",
 }
@@ -368,6 +370,12 @@ def control_discovery_configs(config: "TelemetryConfig"):
             "min": 1, "max": 3600, "step": 1, "mode": "box", "unit_of_measurement": "s",
             "device_class": "duration",
         }),
+        ("number", "light_level", "Light level", {
+            "state_topic": state_topic,
+            "value_template": "{{ value_json.saved.light_level if value_json.saved.light_level is not none else 'unknown' }}",
+            "command_topic": config.topic + "/command/light_level",
+            "min": 0, "max": 100, "step": 1, "mode": "slider", "unit_of_measurement": "%",
+        }),
         ("switch", "recording", "Recording enabled", {
             "state_topic": state_topic,
             "value_template": "{{ 'unknown' if value_json.saved.recording is none else ('ON' if value_json.saved.recording else 'OFF') }}",
@@ -441,20 +449,22 @@ def validate_control(field: str, payload: Any) -> Any:
         if not isinstance(payload, str) or payload not in ("Cam", "Stream"):
             raise ValueError("mode must be Cam or Stream")
         return payload
-    if kind == "interval":
+    if kind in ("interval", "percentage"):
+        minimum, maximum = (1, 3600) if kind == "interval" else (0, 100)
+        label = "capture interval" if kind == "interval" else "light level"
         if isinstance(payload, bool):
-            raise ValueError("capture interval must be an integer")
+            raise ValueError(f"{label} must be an integer")
         if isinstance(payload, str):
             try:
                 payload = int(payload.strip())
             except (TypeError, ValueError) as exc:
-                raise ValueError("capture interval must be an integer") from exc
+                raise ValueError(f"{label} must be an integer") from exc
         if isinstance(payload, float):
             if not payload.is_integer():
-                raise ValueError("capture interval must be an integer")
+                raise ValueError(f"{label} must be an integer")
             payload = int(payload)
-        if not isinstance(payload, int) or not 1 <= payload <= 3600:
-            raise ValueError("capture interval must be between 1 and 3600")
+        if not isinstance(payload, int) or not minimum <= payload <= maximum:
+            raise ValueError(f"{label} must be between {minimum} and {maximum}")
         return payload
     if kind == "bool":
         if isinstance(payload, bool):
@@ -693,6 +703,7 @@ class TelemetrySender:
         self._command_topics = {
             config.topic + "/command/mode": "Mode",
             config.topic + "/command/capture_interval": "Cam.timeslot",
+            config.topic + "/command/light_level": "Light",
             config.topic + "/command/recording": "Cam.publishers.recorder.publish",
             config.topic + "/command/youtube": "Cam.publishers.youtube.publish",
             config.topic + "/command/config": None,
