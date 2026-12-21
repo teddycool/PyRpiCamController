@@ -5,6 +5,7 @@
 __author__ = 'teddycool'
 
 import os
+import signal
 import sys
 
 # Ensure the project root (parent of CamController/) is on the path so that
@@ -107,23 +108,34 @@ class Main(object):
         logger.info("PyCam is starting...")
         logger.info("MainObject init")        #
         self._mainLoop=MainLoop.MainLoop()
-       
+        self._shutdown_requested = False
+        self._shutdown_signal = None
+
+    def _handle_shutdown_signal(self, signum, _frame):
+        self._shutdown_signal = signum
+        self._shutdown_requested = True
 
     def run(self):        
-        logger.info("Starting mainloop initialize")
-        self._mainLoop.initialize()
-        running = True
-        logger.info ("Starting mainloop update")
-        while running:
-            try:
-                self._mainLoop.update()
-                time.sleep(0.5)
-            except (KeyboardInterrupt):
-                logger.info ("User stopped the mainloop")
-                self._mainLoop.stop()
-                running = False
-            except :
-                logger.exception("Mainloop caught an exception but will continue")
+        previous_sigterm_handler = signal.getsignal(signal.SIGTERM)
+        signal.signal(signal.SIGTERM, self._handle_shutdown_signal)
+        try:
+            logger.info("Starting mainloop initialize")
+            self._mainLoop.initialize()
+            logger.info("Starting mainloop update")
+            while not self._shutdown_requested:
+                try:
+                    self._mainLoop.update()
+                    time.sleep(0.5)
+                except KeyboardInterrupt:
+                    logger.info("User stopped the mainloop")
+                    break
+                except Exception:
+                    logger.exception("Mainloop caught an exception but will continue")
+            if self._shutdown_requested:
+                logger.info("Shutdown requested by signal %s", getattr(self, "_shutdown_signal", "unknown"))
+        finally:
+            self._mainLoop.stop()
+            signal.signal(signal.SIGTERM, previous_sigterm_handler)
         logger.info("PyCam has stopped")
 
     def __del__(self):

@@ -338,7 +338,19 @@ class UpdateManager:
 
                 destination = self.paths['install_path'] / item.name
                 if item.is_dir():
-                    shutil.copytree(item, destination, dirs_exist_ok=True)
+                    def preserve_hardware_config(directory, names):
+                        if Path(directory) == source_path / 'Settings':
+                            return {name for name in names if name == '.user_settings.json.lock'
+                                    or name.startswith('.settings-')
+                                    or (name == 'user_settings.json' and (destination / name).exists())}
+                        if (Path(directory) == source_path / 'CamController'
+                                and (destination / 'hwconfig.py').exists()
+                                and 'hwconfig.py' in names):
+                            self.logger.info("Preserving device-specific hardware configuration")
+                            return {'hwconfig.py'}
+                        return set()
+
+                    shutil.copytree(item, destination, dirs_exist_ok=True, ignore=preserve_hardware_config)
                 else:
                     destination.parent.mkdir(parents=True, exist_ok=True)
                     shutil.copy2(item, destination)

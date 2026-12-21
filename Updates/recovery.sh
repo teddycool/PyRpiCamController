@@ -233,9 +233,13 @@ reset_ota() {
     
     # Reset OTA settings (disable OTA)
     if [ -f "$PROJECT_ROOT/Settings/user_settings.json" ]; then
-        # This is a simple approach - in a real scenario you might want to use the settings manager
-        sed -i 's/"OtaEnable": true/"OtaEnable": false/g' "$PROJECT_ROOT/Settings/user_settings.json"
-        log "Disabled OTA in settings"
+        if PYTHONPATH="$PROJECT_ROOT${PYTHONPATH:+:$PYTHONPATH}" python3 -c \
+            'from Settings.settings_manager import settings_manager; settings_manager.set("OtaEnable", False)'; then
+            log "Disabled OTA in settings"
+        else
+            error "Failed to disable OTA in settings"
+            return 1
+        fi
     fi
     
     success "OTA system reset completed"

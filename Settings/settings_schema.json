@@ -52,6 +52,71 @@
       },
       "web_editable": true
     },
+    "TelemetryMQTT": {
+      "enabled": {
+        "value": false,
+        "type": "bool",
+        "ui": {
+          "name": "Publish Home Assistant MQTT telemetry",
+          "section": "Home Assistant MQTT",
+          "description": "Publish camera and system state to an MQTT broker",
+          "level": "homeassistant"
+        },
+        "web_editable": true
+      },
+      "host": {
+        "value": "localhost",
+        "type": "text",
+        "ui": {"name": "Broker host", "section": "Home Assistant MQTT", "description": "MQTT broker hostname or IP address", "level": "homeassistant"},
+        "web_editable": true
+      },
+      "port": {
+        "value": 1883,
+        "type": "int",
+        "min": 1,
+        "max": 65535,
+        "ui": {"name": "Broker port", "section": "Home Assistant MQTT", "description": "MQTT broker TCP port", "level": "homeassistant"},
+        "web_editable": true
+      },
+      "username": {
+        "value": "",
+        "type": "text",
+        "ui": {"name": "Broker username", "section": "Home Assistant MQTT", "description": "Optional MQTT username", "level": "homeassistant"},
+        "web_editable": true
+      },
+      "device_id": {
+        "value": "",
+        "type": "text",
+        "ui": {"name": "Device ID", "section": "Home Assistant MQTT", "description": "Stable ID using letters, digits, underscores, or hyphens; blank uses the device hostname", "level": "homeassistant"},
+        "web_editable": true
+      },
+      "device_name": {
+        "value": "",
+        "type": "text",
+        "ui": {"name": "Device name", "section": "Home Assistant MQTT", "description": "Name shown in Home Assistant; blank uses the product type and hostname", "level": "homeassistant"},
+        "web_editable": true
+      },
+      "discovery_prefix": {
+        "value": "homeassistant",
+        "type": "text",
+        "ui": {"name": "Discovery prefix", "section": "Home Assistant MQTT", "description": "Home Assistant MQTT discovery prefix", "level": "homeassistant"},
+        "web_editable": true
+      },
+      "base_topic": {
+        "value": "",
+        "type": "text",
+        "ui": {"name": "State topic", "section": "Home Assistant MQTT", "description": "Optional base topic; blank uses pyrpicam/<device_id>", "level": "homeassistant"},
+        "web_editable": true
+      },
+      "interval_seconds": {
+        "value": 30,
+        "type": "int",
+        "min": 5,
+        "max": 3600,
+        "ui": {"name": "Publish interval (seconds)", "section": "Home Assistant MQTT", "description": "How often the camera service publishes state", "level": "homeassistant"},
+        "web_editable": true
+      }
+    },
     "TestDevice": {
       "value": false,
       "type": "bool",

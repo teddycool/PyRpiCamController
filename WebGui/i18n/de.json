@@ -27,6 +27,7 @@
     "status": "Status",
     "basic": "Basic Settings",
     "advanced": "Advanced Settings",
+    "homeassistant": "Home Assistant",
     "metrics": "📈 Metrics",
     "docs": "📖 Docs"
   },
@@ -34,17 +35,29 @@
     "status_title": "Status",
     "basic_title": "Basic Settings",
     "advanced_title": "Advanced Settings",
+    "homeassistant_title": "Home Assistant Settings",
     "metrics_title": "Metrics",
     "docs_title": "Documentation",
     "status_desc": "Live status overview for streaming and OTA updates.",
     "basic_desc": "Essential camera settings for normal operation.",
     "advanced_desc": "Advanced configuration options for experienced users.",
+    "homeassistant_desc": "Configure Home Assistant MQTT integration settings.",
     "metrics_desc": "Recent structured telemetry from the camera device.",
     "docs_desc": "Browse guides and reference documentation.",
     "go_basic": "Go to Basic Settings",
     "need_more": "Need more options?",
     "back_basic": "Back to Basic Settings",
     "back_status": "Back to Status"
+  },
+  "homeassistant": {
+    "section_title": "Home Assistant MQTT credentials and discovery",
+    "beta_label": "BETA",
+    "beta_message": "The Home Assistant integration is in beta status. Settings and behavior may change.",
+    "broker_password": "Broker password",
+    "password_description": "Stored separately with owner-only file permissions. The saved value is never returned to or displayed by this page. Leave blank to keep the current password.",
+    "save_password": "Save password",
+    "clear_password": "Clear password",
+    "publish_discovery": "Publish Home Assistant discovery"
   },
   "device": {
     "stop_service": "⏹ Stop Camera Service",
