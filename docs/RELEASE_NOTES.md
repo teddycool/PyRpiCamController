@@ -6,6 +6,24 @@ This file is the canonical project changelog.
 - Historical entries are kept below.
 - Per-build notes are also generated in `dist/release-notes-<version>.md`.
 
+## v1.9.2
+
+### Highlights
+
+- Completed English and Swedish Web GUI localization and added translation
+  coverage auditing.
+- Added stable inside-box and second DS18B20 sensor assignments, with explicit
+  handling for ambiguous discovery, replacements, and unavailable readings.
+- Added localized sensor controls, a customizable second-sensor name, and a
+  separate Home Assistant MQTT temperature entity while retaining the existing
+  environment-temperature entity.
+
+### Validation
+
+- Focused sensor, MQTT, settings, and GUI tests: 117 passed.
+- English and Swedish translation audit passed.
+- Raspberry Pi two-sensor hardware validation remains pending.
+
 ## v1.8.3
 
 Release date: 2026-09-07

@@ -92,28 +92,13 @@ class MainLoop:
         self._last_cpu_temp_read = time.monotonic() if self._cputemp is not None else None
         logger.info("CPU temperature monitor initialized: %s°C", self._cputemp)
         
-        # Initialize DS18B20 temperature sensor if configured
-        logger.info("Checking DS18B20 configuration...")
         ds18b20_pin = self._hardware_config["Io"].get("ds18b20pin")
-        logger.info("DS18B20 pin from config: %s", ds18b20_pin)
-        if ds18b20_pin is not None:
-            try:
-                logger.info("Attempting to initialize DS18B20 on pin %s...", ds18b20_pin)
-                self._ds18b20tempmonitor = DS18B20TempMonitor.DS18B20TempMonitor(ds18b20_pin)
-                self._ds18b20temp = self._ds18b20tempmonitor.get_temperature()
-                self._last_ds18b20_temp_read = time.monotonic() if self._ds18b20temp is not None else None
-                logger.info("DS18B20 sensor initialized on pin %s, initial reading: %s", ds18b20_pin, self._ds18b20temp)
-            except Exception as e:
-                logger.error("Failed to initialize DS18B20 sensor: %s", str(e))
-                self._ds18b20tempmonitor = None
-                self._ds18b20temp = None
-                self._last_ds18b20_temp_read = None
-        else:
-            logger.info("DS18B20 sensor not configured (pin is None)")
-            self._ds18b20tempmonitor = None
-            self._ds18b20temp = None
-            self._last_ds18b20_temp_read = None
-
+        self._ds18b20tempmonitor = DS18B20TempMonitor.TemperatureSensors(ds18b20_pin, self._settings)
+        self._ds18b20temp = None
+        self._second_ds18b20temp = None
+        self._last_ds18b20_temp_read = None
+        self._last_second_ds18b20_temp_read = None
+        self._read_temperature_sensors()
         
         # Setup IO, these settings are NOT configurable from backend but hardware dependent
         light_pin = self._hardware_config["Io"].get("lightcontrolgpio")
@@ -245,14 +230,8 @@ class MainLoop:
             self._lasttempcheck = now
         
         # Check DS18B20 temperature every 60 seconds
-        if self._ds18b20tempmonitor is not None and now - self._lastds18b20tempcheck > 60:
-            temp = self._ds18b20tempmonitor.get_temperature()
-            if temp is not None:
-                self._ds18b20temp = temp
-                self._last_ds18b20_temp_read = time.monotonic()
-                logger.debug("DS18B20 temperature: %.1f°C", temp)
-            else:
-                logger.warning("Failed to read DS18B20 temperature")
+        if now - self._lastds18b20tempcheck > 60:
+            self._read_temperature_sensors()
             self._lastds18b20tempcheck = now
             
         # Write runtime status with a generic loop interval.
@@ -266,6 +245,14 @@ class MainLoop:
         if now - self._last_metrics_write >= self._metrics_interval:
             self._emit_snapshot_metrics(now)
             self._last_metrics_write = now
+
+    def _read_temperature_sensors(self):
+        readings = self._ds18b20tempmonitor.read()
+        self._ds18b20temp = readings["inside"]
+        self._second_ds18b20temp = readings["second"]
+        now = time.monotonic()
+        self._last_ds18b20_temp_read = now if self._ds18b20temp is not None else None
+        self._last_second_ds18b20_temp_read = now if self._second_ds18b20temp is not None else None
 
     def _update_runtime_status(self, timestamp: float | None = None):
         """Write current runtime status to file for web interface"""
@@ -288,7 +275,9 @@ class MainLoop:
                 'timestamp': timestamp if timestamp is not None else time.time(),
                 'cpu_temperature': self._cputemp if self._cputemp is not None else None,
                 'ds18b20_temperature': self._ds18b20temp,
-                'ds18b20_available': self._ds18b20tempmonitor is not None,
+                'ds18b20_available': self._ds18b20temp is not None,
+                'second_temperature': self._second_ds18b20temp,
+                'second_temperature_available': self._second_ds18b20temp is not None,
                 'awb_mode': awb_mode,
                 'awb_enable': awb_enable,
                 'awb_mode_display': awb_mode_display,
@@ -398,8 +387,9 @@ class MainLoop:
                 "throttled": self._read_throttled_state(),
             },
             "sensors": {
-                "ds18b20_available": self._ds18b20tempmonitor is not None,
+                "ds18b20_available": self._ds18b20temp is not None,
                 "environment_temperature": self._ds18b20temp,
+                "second_temperature": self._second_ds18b20temp,
             },
             "storage": {
                 "path": storage_path,
@@ -444,6 +434,11 @@ class MainLoop:
             if self._last_ds18b20_temp_read is not None and now - self._last_ds18b20_temp_read <= 180
             else None
         )
+        second_read = getattr(self, "_last_second_ds18b20_temp_read", None)
+        second_temp = (
+            self._second_ds18b20temp
+            if second_read is not None and now - second_read <= 180 else None
+        )
         mode = str(settings.get("Mode", "Cam")).strip().lower()
         try:
             cpu_load_1m = os.getloadavg()[0]
@@ -463,6 +458,7 @@ class MainLoop:
             "system": {
                 "cpu_temp_c": cpu_temp,
                 "environment_temp_c": environment_temp,
+                "second_temp_c": second_temp,
                 "cpu_load_1m": cpu_load_1m,
             },
             "mode": mode,

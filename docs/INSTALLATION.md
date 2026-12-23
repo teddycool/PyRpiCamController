@@ -83,6 +83,9 @@ python3 tools/provision_fresh_pi.py 192.168.1.50 1.1.2 "Camera-Front" "Entryway"
     --skip-enrollment --non-interactive
 ```
 
+Fresh provisioning replaces the project directory, including device settings
+and saved temperature-sensor assignments. Back up settings first if needed.
+
 See `python3 tools/provision_fresh_pi.py --help` for all options.
 
 If your backend is unavailable or you are testing without backend integration, use the **Alternative: Manual Installation (Advanced)** path below.
@@ -235,6 +238,9 @@ DS18B20 note:
 - `ds18b20pin` in `hwconfig.py` is a runtime reference value.
 - The active 1-wire GPIO is configured at boot via `dtoverlay=w1-gpio,gpiopin=...`.
 - Changing only `hwconfig.py` does **not** switch the active DS18B20 pin; update boot overlay and reboot.
+- Both sensor IDs are configured separately in Basic Settings. The first
+  inside-box assignment is automatic only when exactly one sensor is detected;
+  select IDs manually when several are connected.
 
 ### 6) PWM Notes (Important)
 

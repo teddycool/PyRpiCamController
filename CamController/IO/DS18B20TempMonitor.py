@@ -2,145 +2,108 @@
 # The complete project is available at: https://github.com/teddycool/PyRpiCamController
 # The project is licensed under GNU GPLv3, check the LICENSE file for details.
 
-__author__ = 'teddycool'
+"""Stable identity and bounded reads for DS18B20 1-Wire sensors."""
 
-import os
-import glob
-import time
 import logging
+import re
+import subprocess
+import time
+from pathlib import Path
 
 logger = logging.getLogger("cam.IO.ds18b20temp")
+BASE_DIR = Path("/sys/bus/w1/devices")
+SENSOR_ID = re.compile(r"28-[0-9a-f]{12}")
+INSIDE_SETTING = "TemperatureSensors.inside_id"
+SECOND_SETTING = "TemperatureSensors.second_id"
 
 
-class DS18B20TempMonitor(object):
-    """
-    DS18B20 Digital Temperature Sensor Monitor
-    
-    This class provides interface to DS18B20 1-wire digital temperature sensors.
-    The sensor must be connected to a GPIO pin configured for 1-wire protocol.
-    
-    Note: Requires 1-wire interface to be enabled in /boot/config.txt:
-    dtoverlay=w1-gpio,gpiopin=X (where X is the GPIO pin number)
-    """
+def discover_sensors(base_dir=None):
+    """Return stable sensor IDs, independent of filesystem discovery order."""
+    root = Path(base_dir) if base_dir is not None else BASE_DIR
+    return sorted(path.name for path in root.glob("28-*") if SENSOR_ID.fullmatch(path.name))
 
-    def __init__(self, pin):
-        """
-        Initialize DS18B20TempMonitor
-        
-        Args:
-            pin (int): GPIO pin number where DS18B20 sensor is connected
-        """
-        logger.info("Init DS18B20 temperature monitoring on GPIO pin %s", pin)
+
+class DS18B20TempMonitor:
+    def __init__(self, pin, sensor_id, base_dir=None):
+        if not isinstance(sensor_id, str) or not SENSOR_ID.fullmatch(sensor_id):
+            raise ValueError("Invalid DS18B20 sensor ID")
         self._pin = pin
-        self._base_dir = '/sys/bus/w1/devices/'
-        self._device_folder = None
-        self._device_file = None
-        self._initialize_sensor()
-
-    def _initialize_sensor(self):
-        """Initialize 1-wire modules and find sensor device"""
-        try:
-            # Load required kernel modules
-            os.system('modprobe w1-gpio')
-            os.system('modprobe w1-therm')
-            
-            # Give modules time to load
-            time.sleep(1)
-            
-            # Find the sensor device
-            device_folders = glob.glob(self._base_dir + '28*')
-            if not device_folders:
-                logger.error("No DS18B20 sensors found. Check wiring and 1-wire configuration.")
-                raise RuntimeError("No DS18B20 sensors detected")
-            
-            # Use the first sensor found (most setups have only one)
-            self._device_folder = device_folders[0]
-            self._device_file = self._device_folder + '/w1_slave'
-            logger.info("Found DS18B20 sensor: %s", os.path.basename(self._device_folder))
-            
-        except Exception as e:
-            logger.error("Failed to initialize DS18B20 sensor: %s", str(e))
-            raise
-
-    def _read_temp_raw(self):
-        """Read raw temperature data from sensor file"""
-        try:
-            with open(self._device_file, 'r') as f:
-                lines = f.readlines()
-            return lines
-        except IOError as e:
-            logger.error("Error reading DS18B20 sensor data: %s", str(e))
-            return None
-
-    def get_temperature(self):
-        """
-        Read temperature from DS18B20 sensor
-        
-        Returns:
-            float: Temperature in Celsius, or None if reading failed
-        """
-        if not self._device_file:
-            logger.error("DS18B20 sensor not initialized")
-            return None
-            
-        try:
-            lines = self._read_temp_raw()
-            if not lines:
-                return None
-                
-            # Check if reading is valid (should end with YES)
-            while lines[0].strip()[-3:] != 'YES':
-                time.sleep(0.2)
-                lines = self._read_temp_raw()
-                if not lines:
-                    logger.error("Failed to get valid reading from DS18B20")
-                    return None
-            
-            # Extract temperature from the second line
-            equals_pos = lines[1].find('t=')
-            if equals_pos != -1:
-                temp_string = lines[1][equals_pos + 2:]
-                temp_celsius = float(temp_string) / 1000.0
-                logger.debug("DS18B20 temperature: %.1f°C", temp_celsius)
-                return temp_celsius
-            else:
-                logger.error("Temperature data not found in DS18B20 response")
-                return None
-                
-        except Exception as e:
-            logger.error("Error reading DS18B20 temperature: %s", str(e))
-            return None
+        self._device_file = (Path(base_dir) if base_dir is not None else BASE_DIR) / sensor_id / "w1_slave"
+        self.sensor_id = sensor_id
 
     def is_available(self):
-        """
-        Check if the sensor is available and responding
-        
-        Returns:
-            bool: True if sensor is available, False otherwise
-        """
-        return self._device_file is not None and os.path.exists(self._device_file)
+        return self._device_file.is_file()
+
+    def get_temperature(self):
+        """Return Celsius, or None for a missing, invalid or unreadable sensor."""
+        for attempt in range(3):
+            try:
+                lines = self._device_file.read_text(encoding="ascii").splitlines()
+                if len(lines) < 2:
+                    raise ValueError("incomplete sensor response")
+                if not lines[0].strip().endswith("YES"):
+                    if attempt < 2:
+                        time.sleep(0.2)
+                        continue
+                    raise ValueError("sensor CRC check failed")
+                match = re.search(r"(?:^|\s)t=(-?\d+)(?:\s|$)", lines[1])
+                if not match:
+                    raise ValueError("temperature missing from sensor response")
+                return int(match.group(1)) / 1000.0
+            except (OSError, UnicodeError, ValueError) as exc:
+                logger.warning("Cannot read DS18B20 sensor %s: %s", self.sensor_id, exc)
+                return None
+        return None
 
 
-if __name__ == '__main__':
-    print("Testcode for DS18B20TempMonitor")
-    
-    # Test with pin 12 (as configured in hwconfig.py)
-    try:
-        temp_monitor = DS18B20TempMonitor(12)
-        
-        if temp_monitor.is_available():
-            print(f"DS18B20 sensor is available")
-            
-            # Read temperature a few times
-            for i in range(3):
-                temp = temp_monitor.get_temperature()
-                if temp is not None:
-                    print(f"Reading {i+1}: {temp:.1f}°C")
+class TemperatureSensors:
+    """Keep configured sensor roles stable across reconnects and restarts."""
+
+    def __init__(self, pin, settings, base_dir=None):
+        self.pin = pin
+        self.settings = settings
+        self.base_dir = base_dir
+        if pin is not None:
+            for module in ("w1-gpio", "w1-therm"):
+                try:
+                    result = subprocess.run(["modprobe", module], check=False, capture_output=True)
+                except OSError as exc:
+                    logger.warning("Could not load %s: %s", module, exc)
+                    continue
+                if result.returncode:
+                    logger.warning("Could not load %s; relying on existing 1-Wire configuration", module)
+
+    def read(self):
+        """Discover, conditionally assign the first sensor, then read both roles."""
+        values = {"inside": None, "second": None}
+        if self.pin is None:
+            return values
+        found = discover_sensors(self.base_dir)
+        inside = self.settings.get(INSIDE_SETTING, "auto")
+        second = self.settings.get(SECOND_SETTING, "")
+        if inside == "auto" and len(found) == 1 and found[0] != second:
+            try:
+                if self.settings.update_if_current(
+                    INSIDE_SETTING, found[0], "auto", also_expected={SECOND_SETTING: second}
+                ):
+                    inside = found[0]
+                    second = self.settings.get(SECOND_SETTING, "")
+                    logger.info("Assigned DS18B20 %s to inside-box temperature", inside)
                 else:
-                    print(f"Reading {i+1}: Failed to read temperature")
-                time.sleep(1)
-        else:
-            print("DS18B20 sensor is not available")
-            
-    except Exception as e:
-        print(f"Error: {e}")
+                    inside = self.settings.get(INSIDE_SETTING, "auto")
+                    second = self.settings.get(SECOND_SETTING, "")
+            except (OSError, ValueError, KeyError) as exc:
+                logger.error("Could not persist inside-box sensor assignment: %s", exc)
+                return values
+
+        if inside == "auto" and len(found) > 1:
+            logger.warning("Multiple DS18B20 sensors detected; select the inside-box sensor in the Web GUI")
+        if inside == second and inside not in ("", "auto"):
+            logger.error("The same DS18B20 sensor is assigned to both roles")
+            second = ""
+        for role, sensor_id in (("inside", inside), ("second", second)):
+            if sensor_id in found:
+                values[role] = DS18B20TempMonitor(self.pin, sensor_id, self.base_dir).get_temperature()
+            elif sensor_id not in ("", "auto"):
+                logger.warning("Assigned %s DS18B20 sensor %s is not detected", role, sensor_id)
+        return values

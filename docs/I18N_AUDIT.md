@@ -1,9 +1,9 @@
 # Web GUI Localization Audit
 
 ## Scope
-- Main translation keys referenced by the template: 260
-- Web-editable settings fields: 66
-- Visible settings sections: 7
+- Main translation keys referenced by the template: 266
+- Web-editable settings fields: 69
+- Visible settings sections: 8
 - Supported locale catalogs found: en, sv
 - Inactive locale catalogs ignored: de
 

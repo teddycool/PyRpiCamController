@@ -59,6 +59,22 @@ For the connection to work, use the address and credentials on the provided stic
 
 ---
 
+## Temperature sensors
+
+The camera supports two DS18B20 sensors on its configured 1-Wire bus. With no
+saved assignment, a single detected sensor is saved automatically as the
+inside-box sensor. If several are detected, choose the inside-box sensor under
+**Basic Settings → Temperature sensors**. Select the second sensor separately
+and optionally give it a display name; leave it unassigned if not needed.
+
+The selectors show each sensor's stable ID and retain missing assignments.
+To replace a sensor, connect the replacement, select its ID, and apply the
+changes to restart the camera service. A missing or unreadable sensor shows as
+unavailable; another sensor is never substituted. The second sensor appears in
+the status header, history, and Home Assistant when MQTT telemetry is enabled.
+
+---
+
 ## ⚪ White Balance Calibration (Important)
 
 White balance calibration is important for correct colors and stable image quality, especially when lighting conditions vary.

@@ -52,6 +52,26 @@
       },
       "web_editable": true
     },
+    "TemperatureSensors": {
+      "inside_id": {
+        "value": "auto",
+        "type": "text",
+        "ui": {"name": "Inside-box sensor", "section": "Temperature sensors", "description": "Automatically assign the only detected sensor, or select its stable ID.", "level": "basic"},
+        "web_editable": true
+      },
+      "second_id": {
+        "value": "",
+        "type": "text",
+        "ui": {"name": "Second sensor", "section": "Temperature sensors", "description": "Select the sensor used elsewhere in the hive.", "level": "basic"},
+        "web_editable": true
+      },
+      "second_name": {
+        "value": "",
+        "type": "text",
+        "ui": {"name": "Second sensor name", "section": "Temperature sensors", "description": "Optional display name for the second sensor; blank uses Hive temperature.", "level": "basic"},
+        "web_editable": true
+      }
+    },
     "TelemetryMQTT": {
       "enabled": {
         "value": false,

@@ -106,6 +106,8 @@ def config_from_settings(settings, credentials=None, hardware_config=None):
     except (OSError, UnicodeError):
         software_version = None
     device_name = settings.get("TelemetryMQTT.device_name", "") or f"{product_type} {hostname} (sensorwebben)"
+    second_name = settings.get("TemperatureSensors.second_name", "")
+    second_name = second_name.strip() if isinstance(second_name, str) else ""
     base_topic = settings.get("TelemetryMQTT.base_topic", "") or None
     return TelemetryConfig(
         device_id=device_id,
@@ -120,6 +122,7 @@ def config_from_settings(settings, credentials=None, hardware_config=None):
         discovery_prefix=settings.get("TelemetryMQTT.discovery_prefix", "homeassistant"),
         base_topic=base_topic,
         interval_seconds=float(settings.get("TelemetryMQTT.interval_seconds", 30)),
+        second_temperature_name=second_name or "Hive temperature",
     )
 
 
@@ -234,6 +237,7 @@ def build_payload(snapshot: Mapping[str, Any], sampler: SystemSampler) -> Dict[s
                    "memory_used_percent": measurements["memory_used_percent"],
                    "cpu_temp_c": _number(system.get("cpu_temp_c")),
                    "environment_temp_c": _number(system.get("environment_temp_c")),
+                   "second_temp_c": _number(system.get("second_temp_c")),
                    "disk_used_percent": measurements["disk_used_percent"],
                    "disk_free_bytes": measurements["disk_free_bytes"]},
         "mode": mode if mode in ("cam", "stream") else None,
@@ -269,6 +273,7 @@ ENTITIES = (
     Entity("memory_used_percent", "Memory used", ("system", "memory_used_percent"), unit="%", state_class="measurement"),
     Entity("cpu_temp_c", "CPU temperature", ("system", "cpu_temp_c"), unit="°C", device_class="temperature", state_class="measurement"),
     Entity("environment_temp_c", "Environment temperature", ("system", "environment_temp_c"), unit="°C", device_class="temperature", state_class="measurement"),
+    Entity("second_temp_c", "Hive temperature", ("system", "second_temp_c"), unit="°C", device_class="temperature", state_class="measurement"),
     Entity("disk_used_percent", "Disk used", ("system", "disk_used_percent"), unit="%", state_class="measurement"),
     Entity("disk_free_bytes", "Disk free", ("system", "disk_free_bytes"), unit="B", device_class="data_size", state_class="measurement"),
     Entity("mode", "Mode", ("mode",)),
@@ -511,6 +516,7 @@ class TelemetryConfig:
     model: str = "Kupspan"
     software_version: Optional[str] = None
     hardware_version: Optional[str] = None
+    second_temperature_name: str = "Hive temperature"
 
     def __post_init__(self):
         if not isinstance(self.device_id, str) or not re.fullmatch(r"[A-Za-z0-9_-]+", self.device_id):
@@ -551,7 +557,8 @@ def discovery_configs(config: TelemetryConfig, entities: Iterable[Entity] = ENTI
         value_template = "{% set value = " + expression + " %}{{ " + state + " if value is not none else 'unknown' }}"
         unique_id = config.device_id + "_" + entity.key
         payload = {
-            "name": entity.name, "unique_id": unique_id, "state_topic": config.topic + "/state",
+            "name": config.second_temperature_name if entity.key == "second_temp_c" else entity.name,
+            "unique_id": unique_id, "state_topic": config.topic + "/state",
             "value_template": value_template,
             "availability": [
                 {"topic": config.topic + "/availability"},

@@ -1250,8 +1250,12 @@ The project is licensed under GNU GPLv3, check the LICENSE file for details.
                     <span class="temp-value" id="cpuTempHeaderValue">{{ i18n.get('runtime', {}).get('loading', 'Loading...') }}</span>
                 </div>
                 <div class="temp-header-widget temp-unknown" id="ds18b20TempHeaderWidget">
-                    <span class="temp-label">{{ i18n.get('runtime', {}).get('environment', '🌡️ Environment:') }}</span>
+                    <span class="temp-label">{{ i18n.get('runtime', {}).get('environment', '🌡️ Inside box:') }}</span>
                     <span class="temp-value" id="ds18b20TempHeaderValue">{{ i18n.get('runtime', {}).get('not_available', 'Not available') }}</span>
+                </div>
+                <div class="temp-header-widget temp-unknown" id="secondTempHeaderWidget">
+                    <span class="temp-label">{{ second_temperature_name or i18n.get('runtime', {}).get('second_temperature', 'Hive temperature') }}:</span>
+                    <span class="temp-value" id="secondTempHeaderValue">{{ i18n.get('runtime', {}).get('not_available', 'Not available') }}</span>
                 </div>
                 <div class="temp-header-widget temp-unknown" id="diskSpaceHeaderWidget">
                     <span class="temp-label">{{ i18n.get('runtime', {}).get('disk', '💾 Disk:') }}</span>
@@ -2704,7 +2708,14 @@ The project is licensed under GNU GPLv3, check the LICENSE file for details.
                     });
                     if (option) field.value = option.value;
                 } else field.value = value.join(', ');
-            } else field.value = value == null ? '' : String(value);
+            } else {
+                const text = value == null ? '' : String(value);
+                if (field.tagName === 'SELECT' && field.name.startsWith('TemperatureSensors.') &&
+                    !Array.from(field.options).some(option => option.value === text)) {
+                    field.add(new Option(`${text} (${t('runtime.sensor_missing', 'not detected')})`, text));
+                }
+                field.value = text;
+            }
         }
 
         function setFieldStatus(state, message, conflict = false) {
@@ -2781,7 +2792,11 @@ The project is licensed under GNU GPLv3, check the LICENSE file for details.
                         setFieldStatus(state, t('pending_ui.conflict', 'This setting changed elsewhere. Choose how to resolve the conflict.'), true);
                     } else if (!response.ok || !data.success) {
                         state.error = true;
-                        setFieldStatus(state, data.saved
+                        setFieldStatus(state, data.error_key === 'runtime.sensor_invalid'
+                            ? t('runtime.sensor_invalid', 'Invalid temperature sensor ID.')
+                            : data.error_key === 'runtime.sensor_duplicate'
+                            ? t('runtime.sensor_duplicate', 'Choose different sensors for the two roles.')
+                            : data.saved
                             ? t('pending_ui.saved_restart_tracking_error', 'Settings were saved, but restart tracking could not be confirmed. Check the web service and restart the camera service manually.')
                             : t('pending_ui.save_failed', 'Save failed. Change the field to retry.'));
                     } else {
@@ -3003,6 +3018,8 @@ The project is licensed under GNU GPLv3, check the LICENSE file for details.
             const cpuTempHeaderValue = document.getElementById('cpuTempHeaderValue');
             const ds18b20TempHeaderWidget = document.getElementById('ds18b20TempHeaderWidget');
             const ds18b20TempHeaderValue = document.getElementById('ds18b20TempHeaderValue');
+            const secondTempHeaderWidget = document.getElementById('secondTempHeaderWidget');
+            const secondTempHeaderValue = document.getElementById('secondTempHeaderValue');
             const diskSpaceHeaderWidget = document.getElementById('diskSpaceHeaderWidget');
             const diskSpaceHeaderValue = document.getElementById('diskSpaceHeaderValue');
             const cpuLoadHeaderWidget = document.getElementById('cpuLoadHeaderWidget');
@@ -3023,13 +3040,33 @@ The project is licensed under GNU GPLv3, check the LICENSE file for details.
                 // Update header widgets
                 if (cpuTempHeaderValue) cpuTempHeaderValue.textContent = t('runtime.error', 'Error');
                 if (ds18b20TempHeaderValue) ds18b20TempHeaderValue.textContent = t('runtime.error', 'Error');
+                if (secondTempHeaderValue) secondTempHeaderValue.textContent = t('runtime.error', 'Error');
                 if (cpuTempHeaderWidget) cpuTempHeaderWidget.className = 'temp-header-widget temp-unknown';
                 if (ds18b20TempHeaderWidget) ds18b20TempHeaderWidget.className = 'temp-header-widget temp-unknown';
+                if (secondTempHeaderWidget) secondTempHeaderWidget.className = 'temp-header-widget temp-unknown';
                 if (diskSpaceHeaderValue) diskSpaceHeaderValue.textContent = t('runtime.error', 'Error');
                 if (diskSpaceHeaderWidget) diskSpaceHeaderWidget.className = 'temp-header-widget temp-unknown';
                 if (cpuLoadHeaderValue) cpuLoadHeaderValue.textContent = t('runtime.error', 'Error');
                 if (cpuLoadHeaderWidget) cpuLoadHeaderWidget.className = 'temp-header-widget temp-unknown';
                 return;
+            }
+
+            if (Array.isArray(data.detected_temperature_sensors)) {
+                ['TemperatureSensors.inside_id', 'TemperatureSensors.second_id'].forEach(name => {
+                    const select = document.getElementById(name);
+                    if (!select) return;
+                    const selected = select.value;
+                    const ids = data.detected_temperature_sensors;
+                    select.replaceChildren(new Option(t('runtime.sensor_unassigned', 'Not assigned'), ''));
+                    if (name.endsWith('inside_id')) {
+                        select.add(new Option(t('runtime.sensor_auto', 'Automatic (one sensor)'), 'auto'));
+                    }
+                    ids.forEach(id => select.add(new Option(id, id)));
+                    if (selected && selected !== 'auto' && !ids.includes(selected)) {
+                        select.add(new Option(`${selected} (${t('runtime.sensor_missing', 'not detected')})`, selected));
+                    }
+                    select.value = selected;
+                });
             }
             
             // Update CPU temperature
@@ -3074,6 +3111,14 @@ The project is licensed under GNU GPLv3, check the LICENSE file for details.
                 // Update header widgets
                 if (ds18b20TempHeaderValue) ds18b20TempHeaderValue.textContent = statusText;
                 if (ds18b20TempHeaderWidget) ds18b20TempHeaderWidget.className = 'temp-header-widget temp-unknown';
+            }
+
+            if (data.second_temperature_available && typeof data.second_temperature === 'number') {
+                secondTempHeaderValue.textContent = `${data.second_temperature.toFixed(1)}°C`;
+                secondTempHeaderWidget.className = `temp-header-widget ${getTemperatureClass(data.second_temperature, 'ambient')}`;
+            } else {
+                secondTempHeaderValue.textContent = t('runtime.not_available', 'Not available');
+                secondTempHeaderWidget.className = 'temp-header-widget temp-unknown';
             }
 
             // Update CPU load

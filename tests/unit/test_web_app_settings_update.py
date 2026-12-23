@@ -74,6 +74,79 @@ def test_settings_form_uses_localized_schema_labels_and_option_text():
     assert 'Kameramodus' not in unsupported_language_html
 
 
+@pytest.fixture
+def sensor_settings(tmp_path, monkeypatch):
+    manager = SettingsManager(user_file=str(tmp_path / "settings.json"))
+    monkeypatch.setattr(web_app, "settings_manager", manager)
+    monkeypatch.setattr(web_app.change_tracker, "PENDING_CHANGES_FILE", str(tmp_path / "pending.json"))
+    monkeypatch.setattr(web_app.change_tracker, "PENDING_CHANGES_LOCK_FILE", str(tmp_path / "pending.lock"))
+    monkeypatch.setattr(web_app.temperature_sensors, "discover_sensors", lambda: [
+        "28-000000000001", "28-000000000002",
+    ])
+    return manager
+
+
+def test_sensor_controls_render_detected_and_missing_ids(sensor_settings):
+    sensor_settings.set("TemperatureSensors.inside_id", "28-000000000003")
+    sensor_settings.set("TemperatureSensors.second_name", "Brood chamber")
+    client = web_app.app.test_client()
+    html = client.get("/?level=basic&lang=en").get_data(as_text=True)
+    assert 'id="TemperatureSensors.inside_id"' in html
+    assert 'value="28-000000000001"' in html
+    assert '28-000000000003 (not detected)' in html
+    assert 'Brood chamber:' in html
+    swedish = client.get("/?level=basic&lang=sv").get_data(as_text=True)
+    assert "Temperatursensorer" in swedish
+    assert "hittades inte" in swedish
+
+
+def test_sensor_updates_reject_duplicate_and_invalid_ids(sensor_settings):
+    client = web_app.app.test_client()
+    sensor_id = "28-000000000001"
+    assert client.post("/api/settings/update", json={
+        "field": "TemperatureSensors.inside_id", "value": sensor_id,
+    }).status_code == 200
+    duplicate = client.post("/api/settings/update", json={
+        "field": "TemperatureSensors.second_id", "value": sensor_id,
+    })
+    assert duplicate.status_code == 400
+    assert duplicate.get_json()["error_key"] == "runtime.sensor_duplicate"
+    invalid = client.post("/api/settings", json={
+        "TemperatureSensors.second_id": "../bad",
+    })
+    assert invalid.status_code == 400
+    assert invalid.get_json()["error_key"] == "runtime.sensor_invalid"
+    saved = SettingsManager(user_file=sensor_settings.user_file)
+    assert saved.get("TemperatureSensors.inside_id") == sensor_id
+    assert saved.get("TemperatureSensors.second_id") == ""
+
+
+def test_stale_runtime_temperatures_are_unavailable():
+    status = {
+        "timestamp": 1000, "cpu_temperature": 42.0,
+        "ds18b20_temperature": 20.0, "ds18b20_available": True,
+        "second_temperature": 5.0, "second_temperature_available": True,
+    }
+    assert web_app._runtime_temperatures(status, 1180)["second_temperature"] == 5.0
+    stale = web_app._runtime_temperatures(status, 1181)
+    assert stale["ds18b20_temperature"] is None
+    assert stale["second_temperature"] is None
+    assert not stale["ds18b20_available"]
+    assert not stale["second_temperature_available"]
+
+
+def test_second_temperature_history_uses_configured_name(sensor_settings, monkeypatch):
+    sensor_settings.set("TemperatureSensors.second_name", "Brood chamber")
+    monkeypatch.setattr(web_app, "_load_metrics_dashboard_history", lambda **kwargs: {
+        "widgets": {"temperature": {"series": [
+            {"key": "sensors.second_temperature", "label": "old"},
+        ]}}
+    })
+    response = web_app.app.test_client().get("/api/metrics/temperature-history")
+    assert response.status_code == 200
+    assert response.get_json()["widgets"]["temperature"]["series"][0]["label"] == "Brood chamber"
+
+
 def test_settings_debug_does_not_expose_file_content(tmp_path, monkeypatch):
     settings_dir = tmp_path / 'Settings'
     settings_dir.mkdir()

@@ -160,12 +160,16 @@ class SettingsManager:
             self._user_settings = disk_settings
             self._dirty_paths.clear()
 
-    def update_if_current(self, path: str, value: Any, expected: Any) -> bool:
+    def update_if_current(
+        self, path: str, value: Any, expected: Any,
+        also_expected: Dict[str, Any] | None = None,
+    ) -> bool:
         """Persist one field if its latest effective JSON value matches expected.
 
         Other staged changes remain staged, not committed. A staged change at
         this exact path is replaced on success and retained on conflict. Staged
         ancestors or descendants are rejected because they overlap the field.
+        Optional also_expected paths must still match in the same disk snapshot.
         Unknown paths, invalid values and read-only settings raise as in set().
         """
         with self._state_lock:
@@ -178,17 +182,18 @@ class SettingsManager:
                 raise ValueError("Staged settings overlap the conditional update")
             with self._disk_lock():
                 disk_settings = self._read_user_settings_from_disk(strict=True)
-                try:
-                    current = self._get_nested_value(disk_settings, path)
-                except KeyError:
-                    current = self._get_default_value(path)
-                # Compare JSON representations so tuple defaults and list values
-                # agree, but booleans are not confused with integers.
-                current_json = json.dumps(current, sort_keys=True, allow_nan=False)
-                expected_json = json.dumps(expected, sort_keys=True, allow_nan=False)
-                if current_json != expected_json:
-                    self._user_settings = self._overlay_dirty(disk_settings)
-                    return False
+                checks = {**(also_expected or {}), path: expected}
+                for check_path, expected_value in checks.items():
+                    try:
+                        current = self._get_nested_value(disk_settings, check_path)
+                    except KeyError:
+                        current = self._get_default_value(check_path)
+                    # JSON comparison preserves bool/int distinctions.
+                    current_json = json.dumps(current, sort_keys=True, allow_nan=False)
+                    expected_json = json.dumps(expected_value, sort_keys=True, allow_nan=False)
+                    if current_json != expected_json:
+                        self._user_settings = self._overlay_dirty(disk_settings)
+                        return False
                 self._set_nested_value(disk_settings, path, copy.deepcopy(value))
                 refreshed_settings = self._overlay_dirty(disk_settings, excluded=(path,))
                 self._write_user_settings(disk_settings)

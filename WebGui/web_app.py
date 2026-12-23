@@ -27,6 +27,7 @@ from contextlib import contextmanager
 from Settings.settings_manager import SettingsManager, settings_manager
 from Settings import change_tracker
 from CamController.Connectivity import TelemetryMQTT
+from CamController.IO import DS18B20TempMonitor as temperature_sensors
 try:
     from CamController.hwconfig import hwconfig1 as hardware_config
 except ImportError:
@@ -578,6 +579,7 @@ WEB_LOGGER = _setup_web_logger()
 
 SECTION_ORDER = [
     'System',
+    'Temperature sensors',
     'Camera',
     'Stream',
     'Home Assistant MQTT',
@@ -1172,6 +1174,7 @@ def index():
     grouped_by_section = {}
     current_values = {}
     field_translations = i18n.get('fields', {})
+    detected_sensors = temperature_sensors.discover_sensors() if level == 'basic' else []
     
     for field, schema_info in ui_schema.items():
         schema_info = dict(schema_info)
@@ -1194,6 +1197,20 @@ def index():
         # Only show settings for the current level
         if setting_level != level:
             continue
+
+        if field in (temperature_sensors.INSIDE_SETTING, temperature_sensors.SECOND_SETTING):
+            current = manager.get(field)
+            options = ['']
+            labels = {'': i18n.get('runtime', {}).get('sensor_unassigned', 'Not assigned')}
+            if field == temperature_sensors.INSIDE_SETTING:
+                options.append('auto')
+                labels['auto'] = i18n.get('runtime', {}).get('sensor_auto', 'Automatic (one sensor)')
+            options.extend(detected_sensors)
+            if current not in options:
+                options.append(current)
+                labels[current] = f"{current} ({i18n.get('runtime', {}).get('sensor_missing', 'not detected')})"
+            schema_info['options'] = options
+            schema_info['option_labels'] = labels
             
         section = _get_display_section(field, schema_info)
         if section not in grouped_by_section:
@@ -1222,6 +1239,7 @@ def index():
         webgui_locale=WEBGUI_LANGUAGES[current_lang].get('locale', current_lang),
         i18n=i18n,
         hostname=hostname,
+        second_temperature_name=manager.get('TemperatureSensors.second_name', '').strip(),
     ))
 
     if request.cookies.get('webgui_lang') != current_lang:
@@ -1288,6 +1306,28 @@ def convert_form_value(raw_value, schema_info):
     return value
 
 
+def _runtime_temperatures(status, now):
+    timestamp = status.get('timestamp')
+    if (isinstance(timestamp, bool) or not isinstance(timestamp, (int, float))
+            or not 0 <= now - timestamp <= 180):
+        return {
+            'cpu_temperature': None,
+            'ds18b20_temperature': None,
+            'ds18b20_available': False,
+            'second_temperature': None,
+            'second_temperature_available': False,
+            'temperature_timestamp': timestamp,
+        }
+    return {
+        'cpu_temperature': status.get('cpu_temperature'),
+        'ds18b20_temperature': status.get('ds18b20_temperature'),
+        'ds18b20_available': status.get('ds18b20_available', False),
+        'second_temperature': status.get('second_temperature'),
+        'second_temperature_available': status.get('second_temperature_available', False),
+        'temperature_timestamp': timestamp,
+    }
+
+
 @app.route("/api/stream/status")
 def stream_status():
     """Get current streaming status"""
@@ -1333,6 +1373,9 @@ def stream_status():
             'cpu_temperature': None,
             'ds18b20_temperature': None,
             'ds18b20_available': False,
+            'second_temperature': None,
+            'second_temperature_available': False,
+            'detected_temperature_sensors': temperature_sensors.discover_sensors(),
             'temperature_timestamp': None
         }
         awb_data = {
@@ -1351,10 +1394,7 @@ def stream_status():
                     try:
                         with open(runtime_status_file, 'r') as f:
                             status_data = json_module.load(f)
-                            temperature_data['cpu_temperature'] = status_data.get('cpu_temperature')
-                            temperature_data['ds18b20_temperature'] = status_data.get('ds18b20_temperature')
-                            temperature_data['ds18b20_available'] = status_data.get('ds18b20_available', False)
-                            temperature_data['temperature_timestamp'] = status_data.get('timestamp')
+                            temperature_data.update(_runtime_temperatures(status_data, time.time()))
                             awb_data['awb_mode'] = status_data.get('awb_mode')
                             awb_data['awb_enable'] = status_data.get('awb_enable')
                             awb_data['awb_mode_display'] = status_data.get('awb_mode_display')
@@ -1493,6 +1533,7 @@ def update_settings():
             })
         
         if updated_fields:
+            _validate_temperature_settings(manager, pending_bulk_changes)
             manager.save_user_settings()
             try:
                 track_setting_changes_bulk(pending_bulk_changes)
@@ -1512,6 +1553,8 @@ def update_settings():
             'pending_changes': pending
         })
         
+    except TemperatureSettingsError as exc:
+        return jsonify({'error': str(exc), 'error_key': exc.key}), 400
     except Exception:
         # Validation and persistence errors can contain submitted credentials.
         error_msg = "Error updating settings"
@@ -1523,6 +1566,26 @@ def _new_settings_snapshot():
     """Use the configured files without disturbing the singleton's staged writes."""
     return SettingsManager(schema_file=settings_manager.schema_file,
                            user_file=settings_manager.user_file)
+
+
+class TemperatureSettingsError(ValueError):
+    def __init__(self, message, key):
+        super().__init__(message)
+        self.key = key
+
+
+def _validate_temperature_settings(manager, changes):
+    fields = {temperature_sensors.INSIDE_SETTING, temperature_sensors.SECOND_SETTING}
+    if not fields.intersection(changes):
+        return
+    inside = changes.get(temperature_sensors.INSIDE_SETTING, manager.get(temperature_sensors.INSIDE_SETTING))
+    second = changes.get(temperature_sensors.SECOND_SETTING, manager.get(temperature_sensors.SECOND_SETTING))
+    if (not isinstance(inside, str) or not isinstance(second, str)
+            or (inside not in ('', 'auto') and not temperature_sensors.SENSOR_ID.fullmatch(inside))
+            or (second and not temperature_sensors.SENSOR_ID.fullmatch(second))):
+        raise TemperatureSettingsError("Invalid temperature sensor ID", "runtime.sensor_invalid")
+    if inside not in ('', 'auto') and inside == second:
+        raise TemperatureSettingsError("Temperature sensor roles must have distinct IDs", "runtime.sensor_duplicate")
 
 
 @app.route("/api/settings/current", methods=["GET"])
@@ -1570,6 +1633,7 @@ def update_setting():
         
         # Convert value based on type
         converted_value = convert_form_value(value, schema_info)
+        _validate_temperature_settings(manager, {field: converted_value})
         
         if 'expected' in data:
             expected = convert_form_value(data['expected'], schema_info)
@@ -1604,6 +1668,8 @@ def update_setting():
             'value': '<redacted>' if _is_sensitive_setting(field, schema_info) else converted_value,
             'pending_changes': pending
         })
+    except TemperatureSettingsError as exc:
+        return jsonify({'error': str(exc), 'error_key': exc.key}), 400
     except Exception:
         # Exception messages may embed the submitted value.
         error_msg = 'Error updating setting'
@@ -2073,6 +2139,13 @@ def get_temperature_history():
     """Return dashboard metrics history from the last 24 hours."""
     try:
         payload = _load_metrics_dashboard_history(window_minutes=24 * 60)
+        name = _new_settings_snapshot().get('TemperatureSensors.second_name', '').strip()
+        if not name:
+            i18n = _load_webgui_i18n(_resolve_webgui_lang())
+            name = i18n.get('runtime', {}).get('second_temperature', 'Hive temperature')
+        for series in payload['widgets']['temperature']['series']:
+            if series['key'] == 'sensors.second_temperature':
+                series['label'] = name
         return jsonify(payload)
     except Exception as exc:
         WEB_LOGGER.exception("Temperature history metrics request failed")

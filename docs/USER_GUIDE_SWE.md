@@ -59,6 +59,22 @@ När WiFi är konfigurerat finns två sätt att komma åt filer och inställning
 
 ---
 
+## Temperatursensorer
+
+Kameran stöder två DS18B20-sensorer på den konfigurerade 1-Wire-bussen. Om
+ingen sensor har tilldelats sparas en ensam upptäckt sensor automatiskt som
+sensor inne i lådan. Om flera hittas väljer du sensor under
+**Grundinställningar → Temperatursensorer**. Välj den andra sensorn separat och
+ge den vid behov ett eget visningsnamn. Lämna den otilldelad om den inte behövs.
+
+Väljaren visar sensorernas stabila ID och behåller även en saknad tilldelning.
+För att byta sensor, anslut ersättaren, välj dess ID och tillämpa ändringarna
+för att starta om kameratjänsten. En saknad eller oläsbar sensor visas som
+otillgänglig och ersätts aldrig automatiskt av en annan. Den andra sensorn
+visas i statusraden, historiken och Home Assistant när MQTT-telemetri är aktiv.
+
+---
+
 ## ⚪ Kalibrering av vitbalans (viktigt)
 
 Kalibrering av vitbalans är viktig för korrekta färger och stabil bildkvalitet, särskilt när ljusförhållanden varierar.

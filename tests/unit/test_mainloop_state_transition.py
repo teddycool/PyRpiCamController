@@ -187,3 +187,24 @@ def test_mqtt_snapshot_maps_configured_and_runtime_values():
     assert loop._collect_mqtt_snapshot()["stream"]["actual_fps"] is None
     loop._last_ds18b20_temp_read = 0
     assert loop._collect_mqtt_snapshot()["system"]["environment_temp_c"] is None
+
+
+def test_sensor_readings_replace_stale_values_and_feed_mqtt():
+    loop = object.__new__(MainLoop)
+    loop._settings = type("Settings", (), {"get": lambda _self, key, default=None: default})()
+    loop._hardware_config = {}
+    loop._currentstate = None
+    loop._cputemp = None
+    loop._last_cpu_temp_read = None
+    readings = {"inside": 21.0, "second": -2.0}
+    loop._ds18b20tempmonitor = type("Sensors", (), {"read": lambda _self: dict(readings)})()
+    loop._read_temperature_sensors()
+    snapshot = loop._collect_mqtt_snapshot()["system"]
+    assert snapshot["environment_temp_c"] == 21.0
+    assert snapshot["second_temp_c"] == -2.0
+    readings["inside"] = None
+    readings["second"] = None
+    loop._read_temperature_sensors()
+    snapshot = loop._collect_mqtt_snapshot()["system"]
+    assert snapshot["environment_temp_c"] is None
+    assert snapshot["second_temp_c"] is None
