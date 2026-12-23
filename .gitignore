@@ -8,6 +8,7 @@ dev_tools/
 tools/ota_credentials.txt
 Settings/telemetry_mqtt_credentials.json
 Settings/telemetry_mqtt_credentials.json.tmp
+Settings/user_settings.json
 Settings/.user_settings.json.lock
 Settings/.settings-*
 

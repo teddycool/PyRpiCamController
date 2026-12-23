@@ -86,6 +86,22 @@ python3 tools/provision_fresh_pi.py 192.168.1.50 1.1.2 "Camera-Front" "Entryway"
 Fresh provisioning replaces the project directory, including device settings
 and saved temperature-sensor assignments. Back up settings first if needed.
 
+**For a local development build** (no GitHub Release):
+
+```bash
+python3 tools/provision_fresh_pi.py 192.168.1.50 1.9.2 "Camera-Front" "Entryway" \
+    --local --non-interactive
+```
+
+Local provisioning archives committed `HEAD` and requires a clean worktree and a
+matching root `VERSION`. It skips enrollment and disables OTA; the device is not
+ready for OTA updates unless it is enrolled and configured later.
+Before provisioning, create `~/.config/pyrpicamcontroller/local-smb.json` with
+mode `600` containing a JSON object with `username` and `password` strings.
+Use a lowercase Unix username and an alphanumeric password. These credentials
+are used only for local testing with OTA disabled; release installs continue to
+generate unique credentials. Keep this file private and outside the repository.
+
 See `python3 tools/provision_fresh_pi.py --help` for all options.
 
 If your backend is unavailable or you are testing without backend integration, use the **Alternative: Manual Installation (Advanced)** path below.

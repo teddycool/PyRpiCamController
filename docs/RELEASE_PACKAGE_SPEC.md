@@ -137,9 +137,10 @@ There is an unresolved conflict between existing build paths:
 
 This task does **not** resolve that conflict; alignment is future work.
 
-## Findings captured (no cleanup in this task)
+## Release metadata and local provisioning
 
-- Root `VERSION` and `build-scripts/VERSION` differ and require version-authority decision.
+- Root `VERSION` is the canonical product version; `build-scripts/VERSION` is a synchronized legacy mirror.
+- Local provisioning uses committed `HEAD`, requires a clean worktree and a matching root `VERSION`, skips enrollment, disables OTA, and verifies the installed version.
 - Deployment/smoke scripts contain hardcoded target defaults and environment assumptions.
 - `tools/provision_fresh_pi.py` has direct coupling to GitHub Releases URL/tag conventions.
 - Credential-like and security-sensitive files exist and need separate security review.
