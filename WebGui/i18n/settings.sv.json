@@ -1,6 +1,7 @@
 {
   "sections": {
     "System": "System",
+    "Temperature sensors": "Temperatursensorer",
     "Camera": "Kamera",
     "Stream": "Ström",
     "Storage": "Lagring",
@@ -24,6 +25,18 @@
     "DeviceName": {
       "name": "Enhetsnamn",
       "description": "Beskrivande namn för kameran (t.ex. 'Kök', 'Vardagsrum')"
+    },
+    "TemperatureSensors.inside_id": {
+      "name": "Sensor inne i lådan",
+      "description": "Tilldela automatiskt den enda sensorn som hittas, eller välj dess stabila ID."
+    },
+    "TemperatureSensors.second_id": {
+      "name": "Andra sensorn",
+      "description": "Välj sensorn som används på en annan plats i kupan."
+    },
+    "TemperatureSensors.second_name": {
+      "name": "Namn på andra sensorn",
+      "description": "Valfritt visningsnamn för andra sensorn; tomt fält ger Temperatur i kupan."
     },
     "TelemetryMQTT.enabled": {
       "name": "Publicera Home Assistant-MQTT-telemetri",

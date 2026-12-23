@@ -39,12 +39,19 @@ OTA packages created by the release manager omit the device-specific hardware pr
 The retained JSON state uses `schema_version: 1` and contains:
 
 - `device`: hostname, Raspberry Pi board type, and camera chip type.
-- `system`: measured CPU utilization percent, one-minute load average, used memory percent, CPU and DS18B20 environment temperatures in Celsius, disk used percent, and free bytes for the configured image-storage filesystem (or `/` when that location is unavailable).
+- `system`: measured CPU utilization percent, one-minute load average, used memory percent, CPU temperature, inside-box `environment_temp_c` and second sensor `second_temp_c` in Celsius, disk used percent, and free bytes for the configured image-storage filesystem (or `/` when that location is unavailable).
 - `mode`: `cam` or `stream`.
 - `camera`: configured remote-image publishing flag (true when URL publishing or file publishing to the configured path is enabled), configured camera resolution in pixels, and capture interval in seconds.
 - `stream`: configured stream resolution, measured actual FPS, and the recorder/YouTube enabled flags from the camera's loaded settings.
 
 Configured flags describe settings, not guaranteed runtime success. Actual FPS is `null` outside Stream mode or when the stream metric cannot be read. The first CPU-utilization sample is `null` because utilization requires two `/proc/stat` samples. Missing or stale temperatures are `null`; unavailable values are not represented as zero. The one-minute load average is distinct from CPU utilization and can exceed 100% on multi-core systems.
+
+The existing environment-temperature discovery ID is unchanged and now
+represents the assigned inside-box sensor. The second sensor has a distinct
+stable `second_temp_c` discovery ID; its display name comes from Basic Settings.
+Saving a new name and applying/restarting republishes discovery without
+changing the entity ID. Both entities become unavailable when their readings
+are missing or stale.
 
 ## Saved and loaded settings state
 

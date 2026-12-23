@@ -131,7 +131,8 @@ def test_payload_schema_snapshot_and_nulls():
         "schema_version": 1,
         "device": {"hostname": "cam1", "rpi_type": "Pi 5", "camera_type": "HQ"},
         "system": {"cpu_load_percent": None, "cpu_load_1m": 1.75, "memory_used_percent": 48, "cpu_temp_c": 44.1,
-                   "environment_temp_c": None, "disk_used_percent": 20, "disk_free_bytes": 123},
+                   "environment_temp_c": None, "second_temp_c": None,
+                   "disk_used_percent": 20, "disk_free_bytes": 123},
         "mode": "stream", "camera": {"resolution_px": [1920, 1080], "interval_seconds": 5,
                                       "remote_image_publish_enabled": False},
         "stream": {"resolution_px": [1280, 720], "actual_fps": 23.8,
@@ -167,6 +168,19 @@ def test_discovery_registry_templates_and_null_availability():
     assert env.from_string(resolution["value_template"]).render(value_json=snapshot) == "640x480"
     custom = telemetry.Entity("extra", "Extra", ("camera", "interval_seconds"), unit="s")
     assert len(list(telemetry.discovery_configs(config, [custom]))) == 1
+
+
+def test_second_temperature_discovery_name_and_unavailable_state():
+    config = telemetry.TelemetryConfig("cam", second_temperature_name="Brood")
+    entries = dict(telemetry.discovery_configs(config))
+    old = entries["homeassistant/sensor/cam/environment_temp_c/config"]
+    new = entries["homeassistant/sensor/cam/second_temp_c/config"]
+    assert old["unique_id"] == "cam_environment_temp_c"
+    assert new["unique_id"] == "cam_second_temp_c"
+    assert new["name"] == "Brood"
+    template = Environment().from_string(new["availability"][1]["value_template"])
+    assert template.render(value_json={"system": {"second_temp_c": None}}) == "offline"
+    assert template.render(value_json={"system": {"second_temp_c": 0}}) == "online"
 
 
 def test_oneshot_acknowledgement_failures_and_cleanup():
