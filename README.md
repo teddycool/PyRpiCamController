@@ -60,7 +60,7 @@ If you want to support the project, consider donating via [PayPal](https://www.p
 ### Advanced Features
 
 - Web configuration with auto-save and apply/restart workflow
-- Web UI localization with language selector (English/Swedish)
+- Web UI localization with an English/Swedish selector; add languages through `WebGui/languages.json` and matching locale catalogs.
 - Internal REST API for UI integration
 - Multi-destination logging (console/file/HTTP)
 - Hardware control for light and status LEDs

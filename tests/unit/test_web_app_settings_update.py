@@ -1,4 +1,5 @@
 import os
+import re
 import sys
 import json
 import threading
@@ -54,6 +55,23 @@ def test_home_assistant_settings_have_a_dedicated_beta_tab():
         "TelemetryMQTT.interval_seconds",
     ):
         assert f'data-field="{field}"' not in advanced_html
+
+
+def test_settings_form_uses_localized_schema_labels_and_option_text():
+    client = web_app.app.test_client()
+
+    swedish_html = client.get('/?level=basic&lang=sv').get_data(as_text=True)
+    assert 'Kameraläge' in swedish_html
+    assert re.search(r'<option value="Cam"[^>]*>\s*Kamera\s*</option>', swedish_html)
+    assert re.search(r'>\s*EN\s*</a>', swedish_html)
+    assert re.search(r'>\s*SV\s*</a>', swedish_html)
+    assert 'lang=de' not in swedish_html
+
+    unsupported_language_html = web_app.app.test_client().get(
+        '/?level=basic&lang=de'
+    ).get_data(as_text=True)
+    assert 'Camera Mode' in unsupported_language_html
+    assert 'Kameramodus' not in unsupported_language_html
 
 
 def test_settings_debug_does_not_expose_file_content(tmp_path, monkeypatch):

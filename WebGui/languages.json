@@ -1,0 +1,13 @@
+{
+  "default": "en",
+  "languages": {
+    "en": {
+      "name": "English",
+      "locale": "en-GB"
+    },
+    "sv": {
+      "name": "Svenska",
+      "locale": "sv-SE"
+    }
+  }
+}
