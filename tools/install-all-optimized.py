@@ -26,6 +26,8 @@ import json
 import shutil
 import secrets
 import re
+import stat
+import tempfile
 from datetime import datetime
 from pathlib import Path
 
@@ -669,14 +671,40 @@ def setup_directories():
     install_logger.set_shared_path("/home/pi/shared")
     log_step("DIRS", "Directory structure created and logging initialized")
 
-def setup_samba():
+def load_local_smb_credentials(path):
+    """Read test credentials only when OTA has explicitly been disabled."""
+    settings_path = Path(PROJECT_ROOT) / "Settings" / "user_settings.json"
+    settings = json.loads(settings_path.read_text(encoding="utf-8"))
+    if not isinstance(settings, dict) or settings.get("OtaEnable") is not False:
+        raise ValueError("Local SMB credentials require OTA to be explicitly disabled")
+
+    path = Path(path)
+    if stat.S_IMODE(path.stat().st_mode) & 0o077:
+        raise ValueError("Local SMB credentials file must be private (mode 600)")
+    credentials = json.loads(path.read_text(encoding="utf-8"))
+    if (
+        not isinstance(credentials, dict)
+        or not isinstance(credentials.get("username"), str)
+        or not re.fullmatch(r"[a-z_][a-z0-9_-]{0,30}", credentials["username"])
+        or not isinstance(credentials.get("password"), str)
+        or not re.fullmatch(r"[A-Za-z0-9]+", credentials["password"])
+    ):
+        raise ValueError("Invalid local SMB credentials file")
+    return credentials
+
+
+def setup_samba(local_credentials=None):
     """Setup Samba file sharing"""
     log_step("SAMBA", "Setting up Samba file sharing...")
 
     hostname = get_serial()
-    smb_username = f"{hostname}_admin"
-    password_chars = "ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz23456789"
-    smb_password = "".join(secrets.choice(password_chars) for _ in range(8))
+    if local_credentials is None:
+        smb_username = f"{hostname}_admin"
+        password_chars = "ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz23456789"
+        smb_password = "".join(secrets.choice(password_chars) for _ in range(8))
+    else:
+        smb_username = local_credentials["username"]
+        smb_password = local_credentials["password"]
 
     # Install Samba packages using the apt recovery/retry path to survive transient dpkg locks.
     samba_packages = [
@@ -705,11 +733,13 @@ def setup_samba():
         )
 
     # Configure Samba credentials for the device user.
-    set_password_cmd = (
-        f"printf '%s\\n%s\\n' '{smb_password}' '{smb_password}' "
-        f"| sudo smbpasswd -a -s '{smb_username}'"
+    result = subprocess.run(
+        ["sudo", "smbpasswd", "-a", "-s", smb_username],
+        input=f"{smb_password}\n{smb_password}\n",
+        text=True,
+        check=False,
     )
-    if not run_cmd(set_password_cmd, check=False):
+    if result.returncode != 0:
         log_step("WARNING", "Failed to create Samba user credentials")
         return False
     run_cmd(f"sudo smbpasswd -e '{smb_username}'", check=False)
@@ -809,15 +839,20 @@ def setup_samba():
         f"SMB_SHARE=shared\n"
     )
 
-    creds_txt_path = Path("/tmp/pycam_smb_credentials.txt")
-    creds_env_path = Path("/tmp/pycam_smb_credentials.env")
-    creds_txt_path.write_text(creds_text)
-    creds_env_path.write_text(creds_env)
-
-    run_cmd(f"sudo cp '{creds_txt_path}' /home/pi/shared/smb_credentials.txt", check=False)
-    run_cmd(f"sudo cp '{creds_env_path}' /home/pi/shared/smb_credentials.env", check=False)
-    run_cmd("sudo chown pi:pi /home/pi/shared/smb_credentials.txt /home/pi/shared/smb_credentials.env", check=False)
-    run_cmd("sudo chmod 600 /home/pi/shared/smb_credentials.txt /home/pi/shared/smb_credentials.env", check=False)
+    with tempfile.TemporaryDirectory(prefix="pycam-smb-") as temp_dir:
+        for filename, contents in (
+            ("smb_credentials.txt", creds_text),
+            ("smb_credentials.env", creds_env),
+        ):
+            credentials_path = Path(temp_dir) / filename
+            credentials_path.write_text(contents)
+            if not run_cmd(
+                f"sudo install -m 600 -o pi -g pi '{credentials_path}' "
+                f"'/home/pi/shared/{filename}'",
+                check=False,
+            ):
+                log_step("WARNING", f"Failed to save {filename}")
+                return False
     
     return {
         "hostname": hostname,
@@ -1329,7 +1364,18 @@ def main():
         action="store_true",
         help="Enable ComitUp WiFi onboarding services (disabled by default for PoE/wired installs)",
     )
+    parser.add_argument(
+        "--local-smb-credentials",
+        help="Private credentials file for local testing with OTA disabled",
+    )
     args = parser.parse_args()
+
+    local_smb_credentials = None
+    if args.local_smb_credentials:
+        try:
+            local_smb_credentials = load_local_smb_credentials(args.local_smb_credentials)
+        except (OSError, ValueError) as exc:
+            parser.error(f"Cannot use local SMB credentials: {exc}")
 
     print("=" * 60)
     print("PyRpiCamController - Installation")
@@ -1396,7 +1442,9 @@ def main():
         setup_directories()
         
         # Samba setup
-        smb_credentials = setup_samba()
+        smb_credentials = setup_samba(local_smb_credentials)
+        if local_smb_credentials is not None and not smb_credentials:
+            raise RuntimeError("Failed to configure local Samba credentials")
         
         # Generate device-unique hardware config from template
         hwconfig_profile = None
@@ -1453,7 +1501,8 @@ def main():
         if smb_credentials:
             print("SMB authentication (Mode B):")
             print(f"  Username: {smb_credentials['username']}")
-            print(f"  Password: {smb_credentials['password']}")
+            if local_smb_credentials is None:
+                print(f"  Password: {smb_credentials['password']}")
             print(f"  Credential card: {smb_credentials['credentials_file']}")
         if args.enable_comitup:
             print(f"ComitUp portal: http://10.41.0.1 (when connected to {hostname}-comitup WiFi)")

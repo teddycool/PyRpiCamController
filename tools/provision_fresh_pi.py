@@ -38,7 +38,9 @@ import argparse
 import getpass
 import json
 import os
+import re
 import shlex
+import stat
 import subprocess
 import sys
 import tempfile
@@ -64,6 +66,7 @@ class ProvisioningManager:
     """Orchestrates provisioning of a fresh Pi."""
 
     CACHE_FILE = Path.home() / ".provision_cache.json"
+    LOCAL_SMB_CREDENTIALS = Path.home() / ".config" / "pyrpicamcontroller" / "local-smb.json"
 
     def __init__(self, pi_ip, pi_user, release_version, device_name, location,
                  backend_url=None, non_interactive=False, skip_hwconfig=False,
@@ -86,7 +89,7 @@ class ProvisioningManager:
             skip_hwconfig: Don't run hwconfig configuration
             skip_enrollment: Don't run device enrollment
             ssh_timeout: SSH command timeout in seconds
-            local: Build tarball from local repo instead of downloading from GitHub
+            local: Build from local repo, skip enrollment, and disable OTA
             install_timeout: Seconds before installer is considered hung (default 1800 = 30 min)
             ssh_posture: Post-provision SSH posture: keep, key-only, or disable
             ssh_pubkey: Optional path to local public key to install on Pi
@@ -105,7 +108,7 @@ class ProvisioningManager:
         self.backend_url = backend_url
         self.non_interactive = non_interactive
         self.skip_hwconfig = skip_hwconfig
-        self.skip_enrollment = skip_enrollment
+        self.skip_enrollment = skip_enrollment or local
         self.ssh_timeout = ssh_timeout
         self.local = local
         self.install_timeout = install_timeout
@@ -149,6 +152,67 @@ class ProvisioningManager:
         if len(parts) != 3:
             raise ValueError(f"Invalid semantic version: {version_str}")
         return tuple(int(part) for part in parts)
+
+    def _validate_local_source(self):
+        """Ensure local provisioning archives the requested committed project version."""
+        if not self.local:
+            return
+
+        version_file = self.repo_dir / "VERSION"
+        try:
+            project_version = version_file.read_text(encoding="utf-8").strip()
+        except OSError as exc:
+            raise ProvisioningError(f"Could not read local project VERSION: {exc}") from exc
+
+        if project_version != self.release_version:
+            raise ProvisioningError(
+                f"Requested version {self.release_version} does not match "
+                f"local project VERSION {project_version}"
+            )
+
+        try:
+            result = subprocess.run(
+                ["git", "status", "--porcelain", "--untracked-files=all"],
+                cwd=self.repo_dir,
+                capture_output=True,
+                text=True,
+                check=False,
+            )
+        except OSError as exc:
+            raise ProvisioningError(f"Could not verify local Git worktree: {exc}") from exc
+
+        if result.returncode != 0:
+            raise ProvisioningError(
+                f"Could not verify local Git worktree: {result.stderr.strip()}"
+            )
+        if result.stdout.strip():
+            raise ProvisioningError(
+                "Local provisioning packages committed HEAD only. Commit all "
+                "changes before provisioning."
+            )
+
+    def _validate_local_smb_credentials(self):
+        if not self.local:
+            return
+        if self.production:
+            raise ProvisioningError("Local provisioning cannot be used with production mode")
+        try:
+            credentials_path = self.LOCAL_SMB_CREDENTIALS
+            if stat.S_IMODE(credentials_path.stat().st_mode) & 0o077:
+                raise ProvisioningError(
+                    f"Local SMB credentials file must be private (mode 600): {credentials_path}"
+                )
+            credentials = json.loads(credentials_path.read_text(encoding="utf-8"))
+        except (OSError, ValueError) as exc:
+            raise ProvisioningError(f"Could not read local SMB credentials: {exc}") from exc
+        if (
+            not isinstance(credentials, dict)
+            or not isinstance(credentials.get("username"), str)
+            or not re.fullmatch(r"[a-z_][a-z0-9_-]{0,30}", credentials["username"])
+            or not isinstance(credentials.get("password"), str)
+            or not re.fullmatch(r"[A-Za-z0-9]+", credentials["password"])
+        ):
+            raise ProvisioningError("Invalid local SMB credentials file")
 
     def _version_at_least(self, minimum_version):
         """Return True if target release version is >= minimum_version."""
@@ -793,14 +857,41 @@ class ProvisioningManager:
         if self.cam_interface is not None:
             installer_args.extend(["--cam-interface", str(self.cam_interface)])
 
-        cmd = f"cd ~/PyRpiCamController && {' '.join(installer_args)}"
+        remote_credentials = None
+        try:
+            if self.local:
+                remote_credentials = self.ssh_run(
+                    "mktemp /tmp/pycam-local-smb.XXXXXXXX",
+                    "Preparing local SMB credentials",
+                    check=True,
+                ).stdout.strip()
+                if not re.fullmatch(r"/tmp/pycam-local-smb\.[A-Za-z0-9]{8}", remote_credentials):
+                    raise ProvisioningError("Invalid temporary SMB credentials path returned by Pi")
+                self.scp_run(self.LOCAL_SMB_CREDENTIALS, remote_credentials)
+                installer_args.extend(["--local-smb-credentials", remote_credentials])
 
-        print("  (Output streamed live — this can take 15–20 min on a Pi 3)\n")
-        self.ssh_stream(cmd, timeout=self.install_timeout)
+            cmd = f"cd ~/PyRpiCamController && {' '.join(installer_args)}"
+            print("  (Output streamed live — this can take 15–20 min on a Pi 3)\n")
+            self.ssh_stream(cmd, timeout=self.install_timeout)
+        finally:
+            if remote_credentials and re.fullmatch(
+                r"/tmp/pycam-local-smb\.[A-Za-z0-9]{8}", remote_credentials
+            ):
+                self.ssh_run(f"rm -f -- {remote_credentials}", check=True)
 
         self.ensure_services_started()
 
         print("\n  ✓ Installation complete")
+
+    def disable_local_ota(self):
+        """Disable OTA before the local installation starts services."""
+        self.ssh_run(
+            "cd ~/PyRpiCamController && "
+            "python3 -c \"from Settings.settings_manager import settings_manager as s; "
+            "s.set('OtaEnable', False)\"",
+            "Disabling OTA for local provisioning",
+            check=True,
+        )
 
     def ensure_services_started(self):
         """Reload units and start core services after installation."""
@@ -1105,14 +1196,20 @@ class ProvisioningManager:
             print(f"     ssh {self.pi_user}@{self.pi_ip}")
         print("  2. View logs for the camera controller:")
         print("     sudo journalctl -u camcontroller -f")
-        print("  3. Check OTA update status:")
-        print("     sudo journalctl -u camcontroller-update -n 50")
-        print("\nDevice is now ready for OTA updates.")
+        if self.skip_enrollment:
+            print("\nOTA enrollment was skipped; the device is not ready for OTA updates.")
+        else:
+            print("  3. Check OTA update status:")
+            print("     sudo journalctl -u camcontroller-update -n 50")
+            print("\nDevice is now ready for OTA updates.")
         print("=" * 60 + "\n")
 
     def provision(self):
         """Execute full provisioning workflow."""
         try:
+            self._validate_local_source()
+            self._validate_local_smb_credentials()
+
             print("\n" + "=" * 60)
             print(f"PyRpiCamController Fresh Pi Provisioning")
             print("=" * 60)
@@ -1138,6 +1235,8 @@ class ProvisioningManager:
             self.verify_pi_connectivity()
             self.ensure_rpi5_usb_boot_power_setting()
             self.download_and_extract()
+            if self.local:
+                self.disable_local_ota()
             self.run_installer()
 
             if not self.skip_enrollment:
@@ -1249,7 +1348,7 @@ Examples:
     parser.add_argument(
         "--local", action="store_true",
         help="Build tarball from local repo (git archive HEAD) and SCP to Pi instead of downloading from GitHub. "
-             "Use when no GitHub release exists yet (e.g., during development)."
+             "Requires a clean worktree and a matching project VERSION; skips enrollment and disables OTA."
     )
     parser.add_argument(
         "--ssh-posture",
@@ -1313,7 +1412,7 @@ Examples:
     parser.add_argument(
         "--skip-version-check",
         action="store_true",
-        help="Do not fail provisioning when the installed VERSION differs from the requested release"
+        help="Do not fail provisioning when the installed VERSION differs from the requested release (not recommended)"
     )
 
     args = parser.parse_args()
@@ -1346,6 +1445,8 @@ Examples:
         return None
 
     if args.production:
+        if args.local:
+            parser.error("--local cannot be combined with --production")
         if args.ssh_posture == "keep":
             parser.error(
                 "--production requires --ssh-posture key-only or --ssh-posture disable"
@@ -1400,7 +1501,7 @@ Examples:
         ota_admin_username=args.ota_admin_username,
         ota_admin_password=args.ota_admin_password,
     )
-    manager.skip_version_check = args.skip_version_check or args.local
+    manager.skip_version_check = args.skip_version_check
 
     return manager.provision()
 
