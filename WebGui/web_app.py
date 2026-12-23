@@ -55,8 +55,7 @@ app = Flask(__name__)
 app.secret_key = 'your-secret-key-here'  # Change this to a random secret key
 
 I18N_DIR = Path(__file__).resolve().parent / 'i18n'
-DEFAULT_WEBGUI_LANG = 'en'
-SUPPORTED_WEBGUI_LANGS = {'en', 'sv', 'de'}
+WEBGUI_LANGUAGE_CONFIG_FILE = Path(__file__).resolve().parent / 'languages.json'
 
 SERVICE_ACTION_METRICS_LOCK = threading.Lock()
 SERVICE_ACTION_METRICS = {}
@@ -86,15 +85,47 @@ def _load_json_dict(path: Path) -> dict:
     return {}
 
 
+def _load_webgui_language_config() -> dict:
+    """Load and validate active Web GUI languages and their display metadata."""
+    with WEBGUI_LANGUAGE_CONFIG_FILE.open('r', encoding='utf-8') as handle:
+        config = json_module.load(handle)
+    if not isinstance(config, dict):
+        raise ValueError("Web GUI language configuration must be an object")
+
+    languages = config.get('languages')
+    default_language = config.get('default')
+    if not isinstance(languages, dict) or not languages:
+        raise ValueError("Web GUI language configuration must define languages")
+    if not isinstance(default_language, str) or default_language not in languages:
+        raise ValueError("Default Web GUI language must be configured")
+
+    for language, metadata in languages.items():
+        if not re.fullmatch(r'[a-z]{2}(?:-[A-Z]{2})?', language):
+            raise ValueError(f"Invalid Web GUI language code: {language}")
+        if not isinstance(metadata, dict) or not isinstance(metadata.get('name'), str):
+            raise ValueError(f"Web GUI language {language} must have a display name")
+        if not isinstance(metadata.get('locale', language), str):
+            raise ValueError(f"Web GUI language {language} has an invalid locale")
+
+    return config
+
+
+WEBGUI_LANGUAGE_CONFIG = _load_webgui_language_config()
+WEBGUI_LANGUAGES = WEBGUI_LANGUAGE_CONFIG['languages']
+DEFAULT_WEBGUI_LANG = WEBGUI_LANGUAGE_CONFIG['default']
+SUPPORTED_WEBGUI_LANGS = set(WEBGUI_LANGUAGES)
+WEBGUI_LANGUAGE_LOOKUP = {language.lower(): language for language in WEBGUI_LANGUAGES}
+
+
 def _resolve_webgui_lang() -> str:
     """Resolve language from query param, then cookie, with sane fallback."""
     query_lang = (request.args.get('lang') or '').strip().lower()
-    if query_lang in SUPPORTED_WEBGUI_LANGS:
-        return query_lang
+    if query_lang in WEBGUI_LANGUAGE_LOOKUP:
+        return WEBGUI_LANGUAGE_LOOKUP[query_lang]
 
     cookie_lang = (request.cookies.get('webgui_lang') or '').strip().lower()
-    if cookie_lang in SUPPORTED_WEBGUI_LANGS:
-        return cookie_lang
+    if cookie_lang in WEBGUI_LANGUAGE_LOOKUP:
+        return WEBGUI_LANGUAGE_LOOKUP[cookie_lang]
 
     return DEFAULT_WEBGUI_LANG
 
@@ -1140,8 +1171,20 @@ def index():
     # Filter by level and group by section
     grouped_by_section = {}
     current_values = {}
+    field_translations = i18n.get('fields', {})
     
     for field, schema_info in ui_schema.items():
+        schema_info = dict(schema_info)
+        field_translation = field_translations.get(field, {})
+        if isinstance(field_translation, dict):
+            schema_info['name'] = field_translation.get('name', schema_info.get('name', field))
+            schema_info['description'] = field_translation.get(
+                'description', schema_info.get('description', '')
+            )
+            option_labels = field_translation.get('options', {})
+            if isinstance(option_labels, dict):
+                schema_info['option_labels'] = option_labels
+
         setting_level = schema_info.get('level', 'basic')  # Default to basic if not specified
 
         # Status view is an overview tab (no editable settings list)
@@ -1155,11 +1198,16 @@ def index():
         section = _get_display_section(field, schema_info)
         if section not in grouped_by_section:
             grouped_by_section[section] = []
-        
+
         grouped_by_section[section].append((field, schema_info))
         current_values[field] = manager.get(field)
 
-    filtered_schema = _order_grouped_sections(grouped_by_section)
+    ordered_schema = _order_grouped_sections(grouped_by_section)
+    section_translations = i18n.get('sections', {})
+    filtered_schema = {
+        section_translations.get(section, section): fields
+        for section, fields in ordered_schema.items()
+    }
     
     response = make_response(render_template(
         "settings_form.html",
@@ -1167,6 +1215,11 @@ def index():
         current_values=current_values,
         current_level=level,
         current_lang=current_lang,
+        language_options=[
+            {'code': language, 'name': metadata['name']}
+            for language, metadata in WEBGUI_LANGUAGES.items()
+        ],
+        webgui_locale=WEBGUI_LANGUAGES[current_lang].get('locale', current_lang),
         i18n=i18n,
         hostname=hostname,
     ))

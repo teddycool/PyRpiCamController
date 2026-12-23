@@ -8,6 +8,7 @@ Use `tools/i18n_translation_tool.py` to create or update a new language pack und
   - Examples: `en`, `sv`, `de`, `pt-BR`
 - Main translation filename: `<lang>.json`
 - Settings translation filename: `settings.<lang>.json`
+- Register active languages and their display names/locales in `WebGui/languages.json`.
 
 ## Typical usage
 
@@ -51,6 +52,7 @@ python3 tools/i18n_translation_tool.py --list-languages
 
 - The tool merges from source structure and keeps existing target keys not present in source.
 - By default, existing non-empty target strings are preserved.
+- To activate a new locale, create both catalog files and add its code, display name, and date/time locale to `WebGui/languages.json`.
 - After creating a new language, run the audit script:
 
 ```bash

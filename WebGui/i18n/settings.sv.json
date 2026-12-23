@@ -1,16 +1,21 @@
 {
   "sections": {
     "System": "System",
-    "Updates": "Uppdateringar",
     "Camera": "Kamera",
-    "Stream": "Stream",
-    "Vision": "Vision",
-    "Storage": "Lagring"
+    "Stream": "Ström",
+    "Storage": "Lagring",
+    "Home Assistant MQTT": "Home Assistant MQTT",
+    "YouTube Live": "YouTube Live",
+    "Updates (OTA)": "Uppdateringar (OTA)"
   },
   "fields": {
     "Mode": {
       "name": "Kameraläge",
-      "description": "Kamerans driftläge"
+      "description": "Kamerans driftläge",
+      "options": {
+        "Cam": "Kamera",
+        "Stream": "Ström"
+      }
     },
     "OtaEnable": {
       "name": "OTA-uppdateringar",
@@ -20,9 +25,41 @@
       "name": "Enhetsnamn",
       "description": "Beskrivande namn för kameran (t.ex. 'Kök', 'Vardagsrum')"
     },
-    "UpdateGroup": {
-      "name": "Uppdateringskanal",
-      "description": "Välj uppdateringskanal: Production (stabil), Beta (förhandsvisning) eller Development (endast testenheter)"
+    "TelemetryMQTT.enabled": {
+      "name": "Publicera Home Assistant-MQTT-telemetri",
+      "description": "Publicera kamera- och systemstatus till en MQTT-broker"
+    },
+    "TelemetryMQTT.host": {
+      "name": "Broker-värd",
+      "description": "MQTT-brokerns värdnamn eller IP-adress"
+    },
+    "TelemetryMQTT.port": {
+      "name": "Broker-port",
+      "description": "MQTT-brokerns TCP-port"
+    },
+    "TelemetryMQTT.username": {
+      "name": "Broker-användarnamn",
+      "description": "Valfritt MQTT-användarnamn"
+    },
+    "TelemetryMQTT.device_id": {
+      "name": "Enhets-ID",
+      "description": "Stabilt ID med bokstäver, siffror, understreck eller bindestreck; lämna tomt för att använda enhetens värdnamn"
+    },
+    "TelemetryMQTT.device_name": {
+      "name": "Enhetsnamn",
+      "description": "Namn som visas i Home Assistant; lämna tomt för att använda produkttyp och värdnamn"
+    },
+    "TelemetryMQTT.discovery_prefix": {
+      "name": "Discovery-prefix",
+      "description": "Home Assistants MQTT-discovery-prefix"
+    },
+    "TelemetryMQTT.base_topic": {
+      "name": "Ämne för status",
+      "description": "Valfritt basämne; lämna tomt för att använda pyrpicam/<device_id>"
+    },
+    "TelemetryMQTT.interval_seconds": {
+      "name": "Publiceringsintervall (sekunder)",
+      "description": "Hur ofta kameratjänsten publicerar status"
     },
     "OTA.server_url": {
       "name": "OTA-server URL",
@@ -50,7 +87,16 @@
     },
     "Cam.white_balance_mode": {
       "name": "Vitbalansläge",
-      "description": "Förinställt vitbalansläge"
+      "description": "Automatisk eller förinställd vitbalans för strömning och stillbilder",
+      "options": {
+        "auto": "Automatisk",
+        "daylight": "Dagsljus",
+        "cloudy": "Molnigt",
+        "tungsten": "Glödlampsljus",
+        "fluorescent": "Lysrör",
+        "indoor": "Inomhus",
+        "incandescent": "Glödlampa"
+      }
     },
     "Cam.awb_enable": {
       "name": "Automatisk vitbalans",
@@ -84,9 +130,13 @@
       "name": "YouTube stream key",
       "description": "Hemlig stream key för YouTube Live"
     },
-    "Cam.publishers.youtube.video_bitrate_mbps": {
-      "name": "YouTube videobitrate (Mbps)",
-      "description": "Målvideobitrate för YouTube-ström"
+    "Cam.publishers.youtube.bitrate": {
+      "name": "YouTube-bithastighet",
+      "description": "Videobithastighet för YouTube Live"
+    },
+    "Cam.publishers.youtube.fps": {
+      "name": "YouTube-bildfrekvens",
+      "description": "Målsatt antal bilder per sekund för YouTube Live"
     },
     "Cam.publishers.recorder.publish": {
       "name": "Lokal segmentinspelning",
@@ -98,7 +148,7 @@
     },
     "Cam.publishers.recorder.format": {
       "name": "Inspelningsformat",
-      "description": "Containerformat för inspelningssegment. Använd MKV för bäst robusthet vid strömavbrott/oväntade stopp. Använd MP4 för bättre kompatibilitet med redigeringsprogram."
+      "description": "Filformat för inspelningssegment. MKV är tåligare vid strömavbrott och oväntade stopp; MP4 har bredare stöd i redigeringsprogram."
     },
     "Cam.publishers.recorder.segment_seconds": {
       "name": "Segmentlängd (s)",
@@ -108,23 +158,55 @@
       "name": "Max antal segment",
       "description": "Högsta antal segment att behålla innan äldsta tas bort"
     },
-    "Stream.FrameRate": {
-      "name": "Bildfrekvens (FPS)",
-      "description": "Önskad bildfrekvens för stream"
+    "Stream.resolution": {
+      "name": "Strömningsupplösning",
+      "description": "Strömningsupplösning (bredd × höjd)"
     },
-    "Stream.Quality": {
+    "Stream.framerate": {
+      "name": "Bildfrekvens för strömning",
+      "description": "Antal bilder per sekund vid strömning"
+    },
+    "Stream.idle_framerate": {
+      "name": "Bildfrekvens vid inaktiv ström",
+      "description": "Antal bilder per sekund när ingen klient tittar"
+    },
+    "Stream.jpeg_quality": {
       "name": "JPEG-kvalitet",
-      "description": "JPEG-kvalitet för streamade bilder"
+      "description": "Bildkvalitet för MJPEG-strömmen. Högre värde ger bättre kvalitet men ökar processorbelastningen."
     },
-    "Stream.Port": {
-      "name": "Stream-port",
-      "description": "TCP-port för MJPEG-streamserver"
+    "Stream.mjpeg_bitrate_mbps": {
+      "name": "MJPEG-bithastighet (Mbit/s)",
+      "description": "Bithastighet för MJPEG-kodaren. Ange 0 för automatisk bithastighet."
     },
-    "Lighting.intensity": {
+    "Stream.port": {
+      "name": "Strömningsport",
+      "description": "Port för strömningsservern"
+    },
+    "Stream.pagetitle": {
+      "name": "Sidtitel",
+      "description": "Titel för strömningssidan"
+    },
+    "Stream.h1title": {
+      "name": "Sidrubrik",
+      "description": "Rubrik på strömningssidan"
+    },
+    "Stream.slow_client_protection_enabled": {
+      "name": "Koppla från långsamma klienter",
+      "description": "Koppla från klienter som upprepade gånger får tidsgräns vid strömning"
+    },
+    "Stream.slow_client_write_timeout_ms": {
+      "name": "Skrivtidsgräns för långsam klient (ms)",
+      "description": "Tidsgräns för att skicka varje MJPEG-bild till långsamma klienter"
+    },
+    "Stream.slow_client_max_consecutive_timeouts": {
+      "name": "Gräns för klienttidsgränser",
+      "description": "Koppla från klienten efter så många tidsgränser i följd"
+    },
+    "Light": {
       "name": "Ljusstyrka (%)",
       "description": "Ljusstyrka i procent"
     },
-    "Lighting.pwm_frequency": {
+    "LightPwmFreq": {
       "name": "PWM-frekvens (Hz)",
       "description": "PWM-frekvens för belysningsstyrning"
     },
@@ -132,17 +214,88 @@
       "name": "Logga till fil",
       "description": "Aktivera loggning till fil"
     },
+    "Cam.brightness": {
+      "name": "Exponeringskompensation",
+      "description": "Justering av kamerans exponeringsnivå"
+    },
+    "Cam.saturation": {
+      "name": "Färgmättnad",
+      "description": "Färgmättnad för strömning och stillbilder"
+    },
+    "Cam.contrast": {
+      "name": "Kontrast",
+      "description": "Bildkontrast för strömning och stillbilder"
+    },
+    "Cam.sharpness": {
+      "name": "Skärpa",
+      "description": "Kantskärpa i bilden"
+    },
+    "Limits.wcputemp": {
+      "name": "Varningstemperatur för CPU",
+      "description": "Temperaturgräns för CPU-varning"
+    },
     "LogLevel": {
       "name": "Loggnivå",
-      "description": "Detaljnivå för loggmeddelanden"
+      "description": "Detaljnivå för loggmeddelanden",
+      "options": {
+        "debug": "Felsökning",
+        "info": "Information",
+        "warning": "Varning",
+        "error": "Fel",
+        "critical": "Kritiskt"
+      }
     },
-    "MetricsLogEnable": {
-      "name": "Aktivera metrics-logg",
-      "description": "Aktivera dedikerad strukturerad metrics-logg"
+    "LogFilePath": {
+      "name": "Sökväg till loggfil",
+      "description": "Sökväg till loggfilen"
     },
-    "MetricsLogIntervalSeconds": {
-      "name": "Metrics-intervall (s)",
-      "description": "Hur ofta strukturerad runtime-metrics skrivs"
+    "LogFileSize": {
+      "name": "Maximal loggfilstorlek (byte)",
+      "description": "Maximal loggfilstorlek innan rotering"
+    },
+    "LogFileBuCount": {
+      "name": "Antal säkerhetskopior av logg",
+      "description": "Antal säkerhetskopior som behålls efter loggrotering"
+    },
+    "MetricsLogToFile": {
+      "name": "Spara mätvärden i loggfil",
+      "description": "Aktivera separat strukturerad logg för mätvärden"
+    },
+    "MetricsLogFilePath": {
+      "name": "Sökväg till mätvärdeslogg",
+      "description": "Sökväg till den strukturerade mätvärdesloggen"
+    },
+    "MetricsLogFileSize": {
+      "name": "Maximal storlek för mätvärdeslogg (byte)",
+      "description": "Maximal storlek innan mätvärdesloggen roteras"
+    },
+    "MetricsLogBackupCount": {
+      "name": "Antal säkerhetskopior av mätvärdeslogg",
+      "description": "Antal roterade mätvärdesloggar som behålls"
+    },
+    "MetricsInterval": {
+      "name": "Intervall för mätvärdesögonblicksbilder (s)",
+      "description": "Hur ofta strukturerade körningsmätvärden skrivs"
+    },
+    "storage_management.enabled": {
+      "name": "Aktivera lagringshantering",
+      "description": "Aktivera automatisk hantering av diskutrymme"
+    },
+    "storage_management.mode": {
+      "name": "Hanteringsläge",
+      "description": "Välj om sparandet ska stoppas eller äldre filer tas bort när diskutrymmet börjar ta slut",
+      "options": {
+        "stop_saving": "Stoppa sparandet",
+        "delete_old": "Ta bort äldre filer"
+      }
+    },
+    "storage_management.threshold_value": {
+      "name": "Gränsvärde",
+      "description": "Gräns för ledigt diskutrymme i megabyte"
+    },
+    "storage_management.threshold_unit": {
+      "name": "Enhet för gränsvärde",
+      "description": "Måttenhet för gränsvärdet för ledigt utrymme"
     }
   }
 }

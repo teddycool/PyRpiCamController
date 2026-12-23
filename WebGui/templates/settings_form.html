@@ -1235,8 +1235,9 @@ The project is licensed under GNU GPLv3, check the LICENSE file for details.
             <h1>{{ i18n.get('ui', {}).get('header', 'Camera Controller Settings') }}</h1>
             <div class="language-switch" aria-label="{{ i18n.get('ui', {}).get('language', {}).get('label', 'Language') }}">
                 <span>{{ i18n.get('ui', {}).get('language', {}).get('label', 'Language') }}:</span>
-                <a class="flag-link {% if current_lang == 'en' %}active{% endif %}" href="/?level={{ current_level }}&lang=en" title="{{ i18n.get('ui', {}).get('language', {}).get('english', 'English') }}" aria-label="{{ i18n.get('ui', {}).get('language', {}).get('english', 'English') }}">🇬🇧</a>
-                <a class="flag-link {% if current_lang == 'sv' %}active{% endif %}" href="/?level={{ current_level }}&lang=sv" title="{{ i18n.get('ui', {}).get('language', {}).get('swedish', 'Swedish') }}" aria-label="{{ i18n.get('ui', {}).get('language', {}).get('swedish', 'Swedish') }}">🇸🇪</a>
+                {% for language in language_options %}
+                <a class="flag-link {% if current_lang == language.code %}active{% endif %}" href="/?level={{ current_level }}&lang={{ language.code }}" title="{{ language.name }}" aria-label="{{ language.name }}">{{ language.code|upper }}</a>
+                {% endfor %}
             </div>
         </div>
         <div class="device-hostname">{{ i18n.get('ui', {}).get('camera_prefix', 'Camera') }}: {{ hostname }}</div>
@@ -1245,20 +1246,20 @@ The project is licensed under GNU GPLv3, check the LICENSE file for details.
         <div class="temperature-header">
             <div class="temperature-header-content">
                 <div class="temp-header-widget temp-unknown" id="cpuTempHeaderWidget">
-                    <span class="temp-label">🖥️ CPU:</span>
-                    <span class="temp-value" id="cpuTempHeaderValue">Loading...</span>
+                    <span class="temp-label">{{ i18n.get('runtime', {}).get('cpu', '🖥️ CPU:') }}</span>
+                    <span class="temp-value" id="cpuTempHeaderValue">{{ i18n.get('runtime', {}).get('loading', 'Loading...') }}</span>
                 </div>
                 <div class="temp-header-widget temp-unknown" id="ds18b20TempHeaderWidget">
-                    <span class="temp-label">🌡️ Environment:</span>
-                    <span class="temp-value" id="ds18b20TempHeaderValue">Not available</span>
+                    <span class="temp-label">{{ i18n.get('runtime', {}).get('environment', '🌡️ Environment:') }}</span>
+                    <span class="temp-value" id="ds18b20TempHeaderValue">{{ i18n.get('runtime', {}).get('not_available', 'Not available') }}</span>
                 </div>
                 <div class="temp-header-widget temp-unknown" id="diskSpaceHeaderWidget">
-                    <span class="temp-label">💾 Disk:</span>
-                    <span class="temp-value" id="diskSpaceHeaderValue">Loading...</span>
+                    <span class="temp-label">{{ i18n.get('runtime', {}).get('disk', '💾 Disk:') }}</span>
+                    <span class="temp-value" id="diskSpaceHeaderValue">{{ i18n.get('runtime', {}).get('loading', 'Loading...') }}</span>
                 </div>
                 <div class="temp-header-widget temp-unknown" id="cpuLoadHeaderWidget">
-                    <span class="temp-label">⚙️ CPU Load:</span>
-                    <span class="temp-value" id="cpuLoadHeaderValue">Loading...</span>
+                    <span class="temp-label">{{ i18n.get('runtime', {}).get('cpu_load', '⚙️ CPU Load:') }}</span>
+                    <span class="temp-value" id="cpuLoadHeaderValue">{{ i18n.get('runtime', {}).get('loading', 'Loading...') }}</span>
                 </div>
             </div>
         </div>
@@ -1341,65 +1342,65 @@ The project is licensed under GNU GPLv3, check the LICENSE file for details.
                     <div class="stream-status" id="streamStatus">
                         <div class="status-indicator">
                             <span class="status-light" id="statusLight"></span>
-                            <span id="statusText">Checking status...</span>
+                            <span id="statusText">{{ i18n.get('stream_ui', {}).get('checking_status', 'Checking status...') }}</span>
                         </div>
                     </div>
                     
-                    <p class="status-note">Streaming is controlled by the Mode setting above. Set Mode to "Stream" and restart the service to enable streaming.</p>
+                    <p class="status-note">{{ i18n.get('stream_ui', {}).get('status_note', 'Streaming is controlled by the Mode setting above. Set Mode to "Stream" and restart the service to enable streaming.') }}</p>
 
                     <div class="stream-info" id="streamInfo" style="display: none;">
                         <div class="info-item">
-                            <label>Stream URL:</label>
+                            <label>{{ i18n.get('stream_ui', {}).get('url', 'Stream URL:') }}</label>
                             <span id="streamUrl">-</span>
                         </div>
                         <div class="info-item">
-                            <label>Resolution:</label>
+                            <label>{{ i18n.get('stream_ui', {}).get('resolution', 'Resolution:') }}</label>
                             <span id="streamResolution">-</span>
                         </div>
                         <div class="info-item">
-                            <label>Frame Rate:</label>
+                            <label>{{ i18n.get('stream_ui', {}).get('frame_rate', 'Frame Rate:') }}</label>
                             <span id="streamFramerate">-</span>
                         </div>
                         <div class="info-item">
-                            <label>Actual FPS:</label>
+                            <label>{{ i18n.get('stream_ui', {}).get('actual_fps', 'Actual FPS:') }}</label>
                             <span id="actualFps" class="fps-value">-</span>
                         </div>
                         <div class="info-item">
-                            <label>Connected Clients:</label>
+                            <label>{{ i18n.get('stream_ui', {}).get('connected_clients', 'Connected Clients:') }}</label>
                             <span id="streamClients">-</span>
                         </div>
                         <div class="info-item">
-                            <label>Capture Mode:</label>
+                            <label>{{ i18n.get('stream_ui', {}).get('capture_mode', 'Capture Mode:') }}</label>
                             <span id="streamCaptureMode">-</span>
                         </div>
                         <div class="info-item" id="youtubeStatusItem" style="display: none;">
-                            <label>YouTube Live:</label>
+                            <label>{{ i18n.get('stream_ui', {}).get('youtube_live', 'YouTube Live:') }}</label>
                             <span id="youtubeStatus">-</span>
                         </div>
                         <div class="info-item" id="youtubeForwardFpsItem" style="display: none;">
-                            <label>YouTube Publish FPS:</label>
+                            <label>{{ i18n.get('stream_ui', {}).get('youtube_publish_fps', 'YouTube Publish FPS:') }}</label>
                             <span id="youtubeForwardFps">-</span>
                         </div>
                         <div class="info-item" id="youtubeAvgPublishItem" style="display: none;">
-                            <label>Avg Publish Time:</label>
+                            <label>{{ i18n.get('stream_ui', {}).get('avg_publish_time', 'Avg Publish Time:') }}</label>
                             <span id="youtubeAvgPublishMs">-</span>
                         </div>
                         <div class="info-item" id="youtubeMaxPublishItem" style="display: none;">
-                            <label>Max Publish Time:</label>
+                            <label>{{ i18n.get('stream_ui', {}).get('max_publish_time', 'Max Publish Time:') }}</label>
                             <span id="youtubeMaxPublishMs">-</span>
                         </div>
                         <div class="info-item" id="youtubeDroppedItem" style="display: none;">
-                            <label>YouTube Dropped:</label>
+                            <label>{{ i18n.get('stream_ui', {}).get('youtube_dropped', 'YouTube Dropped:') }}</label>
                             <span id="youtubeDroppedFrames">-</span>
                         </div>
                         <div class="info-item" id="recorderStatusItem" style="display: none;">
-                            <label>Recording:</label>
+                            <label>{{ i18n.get('stream_ui', {}).get('recording', 'Recording:') }}</label>
                             <span id="recorderStatus">-</span>
                         </div>
                         <div class="info-item">
-                            <label>View Stream:</label>
+                            <label>{{ i18n.get('stream_ui', {}).get('view_stream', 'View Stream:') }}</label>
                             <button type="button" class="stream-button view-stream" id="viewStreamBtn" disabled>
-                                👁️ Open Stream
+                                {{ i18n.get('stream_ui', {}).get('open_stream', '👁️ Open Stream') }}
                             </button>
                         </div>
                     </div>
@@ -1413,25 +1414,25 @@ The project is licensed under GNU GPLv3, check the LICENSE file for details.
                     <div class="update-status" id="updateStatus">
                         <div class="version-info">
                             <div class="current-version">
-                                <strong>Current Version:</strong> <span id="currentVersion">Loading...</span>
+                                <strong>{{ i18n.get('updates_ui', {}).get('current_version', 'Current Version:') }}</strong> <span id="currentVersion">{{ i18n.get('runtime', {}).get('loading', 'Loading...') }}</span>
                             </div>
                             <div class="available-version" id="availableVersionDiv" style="display: none;">
-                                <strong>Available Version:</strong> <span id="availableVersion">-</span>
+                                <strong>{{ i18n.get('updates_ui', {}).get('available_version', 'Available Version:') }}</strong> <span id="availableVersion">-</span>
                             </div>
                             <div class="last-check">
-                                <strong>Last Check:</strong> <span id="lastCheck">Never</span>
+                                <strong>{{ i18n.get('updates_ui', {}).get('last_check', 'Last Check:') }}</strong> <span id="lastCheck">{{ i18n.get('updates_ui', {}).get('never', 'Never') }}</span>
                             </div>
                         </div>
                         
                         <div class="update-actions">
                             <button type="button" id="checkUpdatesBtn" class="check-button">
-                                🔍 Check for Updates
+                                {{ i18n.get('updates_ui', {}).get('check', '🔍 Check for Updates') }}
                             </button>
                             <button type="button" id="viewChangelogBtn" class="changelog-button" style="display: none;">
-                                📄 View Changelog
+                                {{ i18n.get('updates_ui', {}).get('view_release_notes', '📄 View Release Notes') }}
                             </button>
                             <button type="button" id="applyUpdateBtn" class="update-button" style="display: none;">
-                                ⬆️ Apply Update
+                                {{ i18n.get('updates_ui', {}).get('apply', '⬆️ Apply Update') }}
                             </button>
                         </div>
                     </div>
@@ -1439,27 +1440,27 @@ The project is licensed under GNU GPLv3, check the LICENSE file for details.
                     <div class="update-notification" id="updateNotification" style="display: none;">
                         <div class="notification-content">
                             <span class="notification-icon">🎉</span>
-                            <span class="notification-text" id="updateNotificationText">Update available!</span>
+                            <span class="notification-text" id="updateNotificationText">{{ i18n.get('updates_ui', {}).get('available_notice', 'Update available!') }}</span>
                         </div>
                     </div>
                     
                     <div class="update-progress" id="updateProgress" style="display: none;">
-                        <div class="progress-text" id="progressText">Checking for updates...</div>
+                        <div class="progress-text" id="progressText">{{ i18n.get('updates_ui', {}).get('checking', 'Checking for updates...') }}</div>
                         <div class="progress-bar">
                             <div class="progress-fill" id="progressFill"></div>
                         </div>
                     </div>
                     
                     <div class="changelog" id="changelogContainer" style="display: none;">
-                        <h4>📋 Release Notes</h4>
+                        <h4>{{ i18n.get('updates_ui', {}).get('release_notes', '📋 Release Notes') }}</h4>
                         <div class="changelog-content" id="changelogContent">
-                            No release notes available.
+                            {{ i18n.get('updates_ui', {}).get('no_release_notes', 'No release notes available.') }}
                         </div>
                     </div>
                     
                     <div class="backup-info" id="backupInfo" style="display: none;">
                         <p class="backup-note">
-                            <strong>ℹ️ Backup:</strong> A backup will be created automatically before applying the update.
+                            <strong>{{ i18n.get('updates_ui', {}).get('backup_label', 'ℹ️ Backup:') }}</strong> {{ i18n.get('updates_ui', {}).get('backup_description', 'A backup will be created automatically before applying the update.') }}
                         </p>
                     </div>
                 </div>
@@ -1470,64 +1471,64 @@ The project is licensed under GNU GPLv3, check the LICENSE file for details.
                 <div class="section-content">
                     <div class="metrics-toolbar">
                         <div>
-                            <p class="metrics-chart-title">Last 24 hours</p>
-                            <p class="metrics-chart-subtitle">Temperature, CPU load, and storage from structured metrics log history.</p>
+                            <p class="metrics-chart-title">{{ i18n.get('metrics_ui', {}).get('last_24_hours', 'Last 24 hours') }}</p>
+                            <p class="metrics-chart-subtitle">{{ i18n.get('metrics_ui', {}).get('subtitle', 'Temperature, CPU load, and storage from structured metrics log history.') }}</p>
                         </div>
-                        <button type="button" class="metrics-refresh-button" id="refreshTemperatureHistoryBtn">🔄 Refresh</button>
+                        <button type="button" class="metrics-refresh-button" id="refreshTemperatureHistoryBtn">{{ i18n.get('metrics_ui', {}).get('refresh', '🔄 Refresh') }}</button>
                     </div>
 
-                    <div class="metrics-summary" id="metricsHistorySummary">Loading metrics history...</div>
+                    <div class="metrics-summary" id="metricsHistorySummary">{{ i18n.get('metrics_ui', {}).get('loading', 'Loading metrics history...') }}</div>
 
                     <div class="metrics-widgets">
                         <div class="metric-widget" id="widgetTemperature">
                             <div class="metric-widget-header">
                                 <div>
-                                    <p class="metric-widget-title">🌡️ Temperature</p>
-                                    <p class="metric-widget-subtitle">All temperature values on one graph</p>
+                                    <p class="metric-widget-title">{{ i18n.get('metrics_ui', {}).get('temperature', '🌡️ Temperature') }}</p>
+                                    <p class="metric-widget-subtitle">{{ i18n.get('metrics_ui', {}).get('temperature_subtitle', 'All temperature values on one graph') }}</p>
                                 </div>
                                 <div class="metric-widget-status" id="temperatureStatusBadges"></div>
                             </div>
-                            <div class="metrics-chart-empty" id="temperatureHistoryEmpty">No temperature samples found in the last 24 hours.</div>
+                            <div class="metrics-chart-empty" id="temperatureHistoryEmpty">{{ i18n.get('metrics_ui', {}).get('no_temperature', 'No temperature samples found in the last 24 hours.') }}</div>
                             <div class="metrics-chart-wrap">
-                                <svg class="metrics-chart" id="temperatureHistoryChart" viewBox="0 0 900 260" preserveAspectRatio="none" aria-label="Temperature history chart"></svg>
+                                <svg class="metrics-chart" id="temperatureHistoryChart" viewBox="0 0 900 260" preserveAspectRatio="none" aria-label="{{ i18n.get('metrics_ui', {}).get('temperature_chart', 'Temperature history chart') }}"></svg>
                             </div>
                             <div class="metrics-marker-legend" id="temperatureHistoryMarkers"></div>
                             <div class="metrics-legend" id="temperatureHistoryLegend"></div>
-                            <div class="metrics-chart-note" id="temperatureHistoryMeta">Waiting for metrics data...</div>
+                            <div class="metrics-chart-note" id="temperatureHistoryMeta">{{ i18n.get('metrics_ui', {}).get('waiting', 'Waiting for metrics data...') }}</div>
                         </div>
 
                         <div class="metric-widget" id="widgetCpuLoad">
                             <div class="metric-widget-header">
                                 <div>
-                                    <p class="metric-widget-title">⚙️ CPU Load</p>
-                                    <p class="metric-widget-subtitle">1-minute load per CPU core (%)</p>
+                                    <p class="metric-widget-title">{{ i18n.get('metrics_ui', {}).get('cpu_load', '⚙️ CPU Load') }}</p>
+                                    <p class="metric-widget-subtitle">{{ i18n.get('metrics_ui', {}).get('cpu_load_subtitle', '1-minute load per CPU core (%)') }}</p>
                                 </div>
                                 <div class="metric-widget-status" id="cpuLoadStatusBadges"></div>
                             </div>
-                            <div class="metrics-chart-empty" id="cpuLoadHistoryEmpty">No CPU load samples found in the last 24 hours.</div>
+                            <div class="metrics-chart-empty" id="cpuLoadHistoryEmpty">{{ i18n.get('metrics_ui', {}).get('no_cpu_load', 'No CPU load samples found in the last 24 hours.') }}</div>
                             <div class="metrics-chart-wrap">
-                                <svg class="metrics-chart" id="cpuLoadHistoryChart" viewBox="0 0 900 260" preserveAspectRatio="none" aria-label="CPU load history chart"></svg>
+                                <svg class="metrics-chart" id="cpuLoadHistoryChart" viewBox="0 0 900 260" preserveAspectRatio="none" aria-label="{{ i18n.get('metrics_ui', {}).get('cpu_chart', 'CPU load history chart') }}"></svg>
                             </div>
                             <div class="metrics-marker-legend" id="cpuLoadHistoryMarkers"></div>
                             <div class="metrics-legend" id="cpuLoadHistoryLegend"></div>
-                            <div class="metrics-chart-note" id="cpuLoadHistoryMeta">Waiting for metrics data...</div>
+                            <div class="metrics-chart-note" id="cpuLoadHistoryMeta">{{ i18n.get('metrics_ui', {}).get('waiting', 'Waiting for metrics data...') }}</div>
                         </div>
 
                         <div class="metric-widget" id="widgetStorage">
                             <div class="metric-widget-header">
                                 <div>
-                                    <p class="metric-widget-title">💾 Storage</p>
-                                    <p class="metric-widget-subtitle">Free and used bytes over time</p>
+                                    <p class="metric-widget-title">{{ i18n.get('metrics_ui', {}).get('storage', '💾 Storage') }}</p>
+                                    <p class="metric-widget-subtitle">{{ i18n.get('metrics_ui', {}).get('storage_subtitle', 'Free and used bytes over time') }}</p>
                                 </div>
                                 <div class="metric-widget-status" id="storageStatusBadges"></div>
                             </div>
-                            <div class="metrics-chart-empty" id="storageHistoryEmpty">No storage samples found in the last 24 hours.</div>
+                            <div class="metrics-chart-empty" id="storageHistoryEmpty">{{ i18n.get('metrics_ui', {}).get('no_storage', 'No storage samples found in the last 24 hours.') }}</div>
                             <div class="metrics-chart-wrap">
-                                <svg class="metrics-chart" id="storageHistoryChart" viewBox="0 0 900 260" preserveAspectRatio="none" aria-label="Storage history chart"></svg>
+                                <svg class="metrics-chart" id="storageHistoryChart" viewBox="0 0 900 260" preserveAspectRatio="none" aria-label="{{ i18n.get('metrics_ui', {}).get('storage_chart', 'Storage history chart') }}"></svg>
                             </div>
                             <div class="metrics-marker-legend" id="storageHistoryMarkers"></div>
                             <div class="metrics-legend" id="storageHistoryLegend"></div>
-                            <div class="metrics-chart-note" id="storageHistoryMeta">Waiting for metrics data...</div>
+                            <div class="metrics-chart-note" id="storageHistoryMeta">{{ i18n.get('metrics_ui', {}).get('waiting', 'Waiting for metrics data...') }}</div>
                         </div>
                     </div>
                 </div>
@@ -1541,31 +1542,31 @@ The project is licensed under GNU GPLv3, check the LICENSE file for details.
                         <div class="docs-sidebar">
                             <button class="doc-card" onclick="loadDoc('user_guide', this)">
                                 <span class="doc-icon">📘</span>
-                                <span class="doc-label">User Guide</span>
-                                <span class="doc-desc">Getting started &amp; daily use</span>
+                                <span class="doc-label">{{ i18n.get('docs_ui', {}).get('user_guide', 'User Guide') }}</span>
+                                <span class="doc-desc">{{ i18n.get('docs_ui', {}).get('user_guide_description', 'Getting started &amp; daily use') }}</span>
                             </button>
                             <button class="doc-card" onclick="loadDoc('release_notes', this)">
                                 <span class="doc-icon">📋</span>
-                                <span class="doc-label">Release Notes</span>
-                                <span class="doc-desc">Version history &amp; changes</span>
+                                <span class="doc-label">{{ i18n.get('docs_ui', {}).get('release_notes', 'Release Notes') }}</span>
+                                <span class="doc-desc">{{ i18n.get('docs_ui', {}).get('release_notes_description', 'Version history &amp; changes') }}</span>
                             </button>
 
                             <div style="margin-top: 10px; padding-top: 10px; border-top: 1px solid var(--border-light); width: 100%;">
-                                <div style="font-size: 12px; font-weight: 700; color: var(--light-text); margin-bottom: 8px;">GitHub</div>
+                                <div style="font-size: 12px; font-weight: 700; color: var(--light-text); margin-bottom: 8px;">{{ i18n.get('docs_ui', {}).get('github', 'GitHub') }}</div>
                                 <a class="doc-card" href="https://github.com/teddycool/PyRpiCamController" target="_blank" rel="noopener noreferrer" style="text-decoration: none; box-sizing: border-box;">
                                     <span class="doc-icon">🔗</span>
-                                    <span class="doc-label">Project Repository</span>
-                                    <span class="doc-desc">Open github.com/teddycool/PyRpiCamController</span>
+                                    <span class="doc-label">{{ i18n.get('docs_ui', {}).get('repository', 'Project Repository') }}</span>
+                                    <span class="doc-desc">{{ i18n.get('docs_ui', {}).get('repository_description', 'Open github.com/teddycool/PyRpiCamController') }}</span>
                                 </a>
                                 <a class="doc-card" href="https://github.com/teddycool/PyRpiCamController/issues/new" target="_blank" rel="noopener noreferrer" style="text-decoration: none; box-sizing: border-box; margin-top: 8px;">
                                     <span class="doc-icon">🚨</span>
-                                    <span class="doc-label">Report a problem</span>
-                                    <span class="doc-desc">Open GitHub new issue form</span>
+                                    <span class="doc-label">{{ i18n.get('docs_ui', {}).get('report_problem', 'Report a problem') }}</span>
+                                    <span class="doc-desc">{{ i18n.get('docs_ui', {}).get('report_problem_description', 'Open GitHub new issue form') }}</span>
                                 </a>
                             </div>
                         </div>
                         <div class="docs-viewer" id="docsViewer">
-                            <div class="docs-placeholder">← Select a document to read it here</div>
+                            <div class="docs-placeholder">{{ i18n.get('docs_ui', {}).get('select_document', '← Select a document to read it here') }}</div>
                         </div>
                     </div>
                 </div>
@@ -1603,10 +1604,10 @@ The project is licensed under GNU GPLv3, check the LICENSE file for details.
                     {% if current_level == 'advanced' and field_path == 'Cam.white_balance_mode' %}
                     <div class="device-action-card" style="margin: 2px 0 18px 0;">
                         <button type="button" class="device-action-button calibrate" id="wbCalibrateBtn">
-                            🎯 Calibrate White Balance
+                            {{ i18n.get('calibration', {}).get('button', '🎯 Calibrate White Balance') }}
                         </button>
-                        <p class="device-action-desc">Place a white paper in front of the camera (filling most of the frame), then start calibration. The camera service is stopped automatically during calibration and restarted afterwards if it was running.</p>
-                        <div class="device-actions-status" id="wbCalibrationStatus" style="margin-top: 10px;">Ready for white balance calibration.</div>
+                        <p class="device-action-desc">{{ i18n.get('calibration', {}).get('description', 'Place a white paper in front of the camera (filling most of the frame), then start calibration. The camera service is stopped automatically during calibration and restarted afterwards if it was running.') }}</p>
+                        <div class="device-actions-status" id="wbCalibrationStatus" style="margin-top: 10px;">{{ i18n.get('calibration', {}).get('ready', 'Ready for white balance calibration.') }}</div>
                     </div>
                     {% endif %}
                     {% set field_lower = field_path|lower %}
@@ -1636,10 +1637,11 @@ The project is licensed under GNU GPLv3, check the LICENSE file for details.
                                 {% for option in field_info.options %}
                                 {% set option_value = option|tojson if option is sequence and option is not string else option %}
                                 {% set display_text = (option[0] ~ " × " ~ option[1]) if (option is sequence and option is not string and option|length == 2) else option %}
+                                {% set option_label = field_info.get('option_labels', {}).get(option|string, display_text) %}
                                 {% set current_value_json = current_value|tojson if current_value is sequence and current_value is not string else current_value %}
                                 <option value="{{ option_value|forceescape }}"
                                         {% if current_value_json == option_value %}selected{% endif %}>
-                                    {{ display_text }}
+                                    {{ option_label }}
                                 </option>
                                 {% endfor %}
                             </select>
@@ -1690,7 +1692,7 @@ The project is licensed under GNU GPLv3, check the LICENSE file for details.
                     <div class="changes-status" id="changesStatus">
                         <div class="status-indicator">
                             <span class="status-light" id="changesStatusLight"></span>
-                            <span id="changesStatusText">Checking pending changes…</span>
+                            <span id="changesStatusText">{{ i18n.get('pending_ui', {}).get('checking', 'Checking pending changes…') }}</span>
                         </div>
                     </div>
                     
@@ -1705,7 +1707,7 @@ The project is licensed under GNU GPLv3, check the LICENSE file for details.
                         </button>
                         <p class="apply-info">
                             <small>
-                                <strong>{{ i18n.get('apply', {}).get('restart_label', 'ℹ️ Service restart:') }}</strong> Requests a restart; activation is not verified here.<br>
+                                <strong>{{ i18n.get('apply', {}).get('restart_label', 'ℹ️ Service restart:') }}</strong> {{ i18n.get('apply', {}).get('restart_request', 'Requests a restart; activation is not verified here.') }}<br>
                                 {{ i18n.get('apply', {}).get('restart_interrupt', 'Camera functions will be briefly interrupted during restart.') }}
                             </small>
                         </p>
@@ -1730,6 +1732,7 @@ The project is licensed under GNU GPLv3, check the LICENSE file for details.
 
     <script>
         const I18N = {{ i18n|tojson }};
+        const WEBGUI_LOCALE = {{ webgui_locale|tojson }};
         function t(key, fallback = '') {
             const value = key.split('.').reduce((acc, part) => {
                 if (acc && typeof acc === 'object' && Object.prototype.hasOwnProperty.call(acc, part)) {
@@ -1749,6 +1752,43 @@ The project is licensed under GNU GPLv3, check the LICENSE file for details.
             });
         }
 
+        const API_TEXT_KEYS = {
+            'No JSON data received': 'api.raw.no_json_data',
+            'Unable to read current settings': 'api.raw.current_settings_failed',
+            'Field name required': 'api.raw.field_name_required',
+            'Conditional updates are not supported for sensitive settings': 'api.raw.sensitive_conditional',
+            'Unable to update MQTT credentials': 'api.raw.mqtt_credentials_failed',
+            'Password must be text': 'api.raw.password_must_be_text',
+            'Could not reach the MQTT broker or discovery publish timed out.': 'api.raw.mqtt_broker_unreachable',
+            'Home Assistant discovery configuration published.': 'api.raw.discovery_published',
+            'Check the MQTT host, port, device ID, topic, and discovery prefix.': 'api.raw.mqtt_configuration_check',
+            'MQTT discovery could not be published.': 'api.raw.discovery_publish_failed',
+            'Settings were saved, but restart tracking could not be confirmed. Check the web service and restart the camera service manually.': 'api.raw.restart_tracking_failed',
+            'Unable to read pending settings': 'api.raw.pending_settings_failed',
+            'Unable to request settings restart': 'api.raw.restart_request_failed',
+            'Invalid action. Use pause or play.': 'api.raw.stream_action_invalid',
+            'Service action metrics reset': 'api.raw.metrics_reset',
+            'Camera service is still running and blocks calibration.': 'api.raw.camera_running_calibration',
+            'OTA updates are disabled': 'api.raw.ota_disabled',
+            'OTA server URL not configured': 'api.raw.ota_server_url_missing',
+            'Already up to date': 'api.raw.up_to_date',
+            'Document not found': 'api.raw.document_not_found',
+            'Access denied': 'api.raw.access_denied',
+            'File type not allowed': 'api.raw.file_type_not_allowed',
+            'Asset not found': 'api.raw.asset_not_found',
+            'Another service action is already in progress': 'api.raw.service_busy',
+            'Restart already requested and pending': 'api.raw.restart_pending',
+            'No pending changes to request a restart for': 'api.raw.no_restart_changes',
+            'Camera service stopped.': 'api.service.stopped',
+            'Camera service started.': 'api.service.started',
+            'White balance calibration completed.': 'api.wb.calibrated',
+            'Failed to stop camera service before calibration.': 'api.wb.stop_failed',
+            'No pending changes to apply': 'api.service.no_pending_changes',
+            'Done.': 'api.raw.mqtt_action_done',
+            'Request failed.': 'api.raw.mqtt_request_failed',
+            'Request failed. Check the web service and MQTT settings.': 'api.raw.mqtt_request_failed_details'
+        };
+
         function apiText(payload, field, fallbackText = '') {
             if (!payload || typeof payload !== 'object') {
                 return fallbackText;
@@ -1756,7 +1796,7 @@ The project is licensed under GNU GPLv3, check the LICENSE file for details.
 
             const keyField = `${field}_key`;
             const paramsField = `${field}_params`;
-            const key = payload[keyField];
+            const key = payload[keyField] || API_TEXT_KEYS[payload[field]];
 
             if (typeof key === 'string' && key.length > 0) {
                 const translated = t(key, payload[field] || fallbackText || key);
@@ -1853,19 +1893,19 @@ The project is licensed under GNU GPLv3, check the LICENSE file for details.
                 refreshBtn.textContent = t('js.loading', '⏳ Loading...');
             }
             if (summary) {
-                summary.textContent = 'Loading 24-hour metrics history...';
+                summary.textContent = t('metrics_ui.loading_history', 'Loading 24-hour metrics history...');
             }
 
             fetch(`/api/metrics/temperature-history?_t=${Date.now()}`, { cache: 'no-store' })
                 .then(response => response.json().then(data => ({ ok: response.ok, data })))
                 .then(({ ok, data }) => {
                     if (!ok || data.error) {
-                        throw new Error(data.error || 'Failed to load temperature history');
+                        throw new Error(apiText(data, 'error', t('js.metrics_load_failed', 'Failed to load temperature history')));
                     }
                     renderMetricsDashboard(data);
                 })
                 .catch(error => {
-                    renderMetricsDashboardError(error.message || 'Failed to load metrics history');
+                    renderMetricsDashboardError(error.message || t('js.metrics_load_failed', 'Failed to load metrics history'));
                 })
                 .finally(() => {
                     if (refreshBtn) {
@@ -1879,7 +1919,14 @@ The project is licensed under GNU GPLv3, check the LICENSE file for details.
             const summary = document.getElementById('metricsHistorySummary');
             if (summary) {
                 const sampleCount = Number(data.sample_count || 0);
-                summary.textContent = `Window: last 24 hours · Samples: ${sampleCount} · Source: ${data.source || 'unknown'} · Updated: ${data.generated_at || 'unknown'}`;
+                summary.textContent = formatTemplate(
+                    t('metrics_ui.window_summary', 'Window: last 24 hours · Samples: {count} · Source: {source} · Updated: {updated}'),
+                    {
+                        count: sampleCount,
+                        source: data.source || t('metrics_ui.unknown', 'Unknown'),
+                        updated: data.generated_at || t('metrics_ui.unknown', 'Unknown')
+                    }
+                );
             }
 
             const status = data.status || {};
@@ -1933,7 +1980,10 @@ The project is licensed under GNU GPLv3, check the LICENSE file for details.
         function renderMetricsDashboardError(message) {
             const summary = document.getElementById('metricsHistorySummary');
             if (summary) {
-                summary.textContent = `Metrics history unavailable: ${message}`;
+                summary.textContent = formatTemplate(
+                    t('metrics_ui.unavailable', 'Metrics history unavailable: {message}'),
+                    {message}
+                );
             }
 
             ['temperature', 'cpuLoad', 'storage'].forEach(prefix => {
@@ -1949,7 +1999,7 @@ The project is licensed under GNU GPLv3, check the LICENSE file for details.
                     empty.style.display = 'block';
                     empty.textContent = message;
                 }
-                if (meta) meta.textContent = 'Please refresh and try again.';
+                if (meta) meta.textContent = t('metrics_ui.refresh_retry', 'Please refresh and try again.');
             });
 
             ['temperatureStatusBadges', 'cpuLoadStatusBadges', 'storageStatusBadges'].forEach(id => {
@@ -1963,14 +2013,14 @@ The project is licensed under GNU GPLv3, check the LICENSE file for details.
             if (!target) return;
 
             const mode = String(status.mode || '').toLowerCase();
-            const modeLabel = status.mode_label || 'Unknown';
+            const modeLabel = formatModeLabel(status.mode);
 
             let modeClass = 'mode-unknown';
             if (mode === 'stream') modeClass = 'mode-stream';
             else if (mode === 'cam') modeClass = 'mode-cam';
 
             let ytClass = 'yt-unknown';
-            let ytLabel = status.youtube_live_label || 'Unknown';
+            let ytLabel = formatYoutubeLabel(status.youtube_live_active);
             if (mode === 'stream') {
                 ytClass = status.youtube_live_active ? 'yt-active' : 'yt-inactive';
             } else if (mode === 'cam') {
@@ -1978,8 +2028,8 @@ The project is licensed under GNU GPLv3, check the LICENSE file for details.
             }
 
             target.innerHTML = `
-                <span class="metric-status-chip ${modeClass}">Mode: ${escapeHtml(modeLabel)}</span>
-                <span class="metric-status-chip ${ytClass}">YouTubeLive: ${escapeHtml(ytLabel)}</span>
+                <span class="metric-status-chip ${modeClass}">${escapeHtml(formatTemplate(t('metrics_ui.mode_label', 'Mode: {mode}'), {mode: modeLabel}))}</span>
+                <span class="metric-status-chip ${ytClass}">${escapeHtml(formatTemplate(t('metrics_ui.youtube_label', 'YouTube Live: {status}'), {status: ytLabel}))}</span>
             `;
         }
 
@@ -2002,9 +2052,20 @@ The project is licensed under GNU GPLv3, check the LICENSE file for details.
                 legend.innerHTML = '';
                 markerLegend.innerHTML = '';
                 empty.style.display = 'block';
+                const widgetLabels = {
+                    temperature: t('metrics_ui.temperature', 'Temperature'),
+                    cpu_load: t('metrics_ui.cpu_load', 'CPU load'),
+                    storage: t('metrics_ui.storage', 'Storage')
+                };
                 meta.textContent = data.source_exists
-                    ? `No ${widgetKey.replace('_', ' ')} metrics in the last 24 hours.`
-                    : `Metrics log not found at ${data.source || 'unknown'}.`;
+                    ? formatTemplate(
+                        t('metrics_ui.no_widget_data', 'No {widget} metrics in the last 24 hours.'),
+                        {widget: widgetLabels[widgetKey] || widgetKey}
+                    )
+                    : formatTemplate(
+                        t('metrics_ui.log_not_found', 'Metrics log not found at {source}.'),
+                        {source: data.source || t('metrics_ui.unknown', 'Unknown')}
+                    );
                 return;
             }
 
@@ -2038,7 +2099,18 @@ The project is licensed under GNU GPLv3, check the LICENSE file for details.
                 `;
             }).join('');
 
-            meta.textContent = `Oldest sample: ${formatChartDateTime(data.oldest_sample_timestamp)} · Latest sample: ${formatChartDateTime(data.newest_sample_timestamp)} · Missing gaps shown as breaks (${renderResult.breakCount} gap${renderResult.breakCount === 1 ? '' : 's'})`;
+            const rangeText = formatTemplate(
+                t('metrics_ui.sample_range', 'Oldest sample: {oldest} · Latest sample: {latest}'),
+                {
+                    oldest: formatChartDateTime(data.oldest_sample_timestamp),
+                    latest: formatChartDateTime(data.newest_sample_timestamp)
+                }
+            );
+            const gapText = formatTemplate(
+                t('metrics_ui.gaps', 'Missing gaps shown as breaks ({count} gap(s))'),
+                {count: renderResult.breakCount}
+            );
+            meta.textContent = `${rangeText} · ${gapText}`;
         }
 
         function renderLineChart({ chart, series, statusTransitions, xMin, xMax, yMin, yMax, unit, gapThreshold }) {
@@ -2089,10 +2161,16 @@ The project is licensed under GNU GPLv3, check the LICENSE file for details.
 
                 const transitionLabelParts = [];
                 if (item.mode_changed) {
-                    transitionLabelParts.push(`Mode: ${formatModeLabel(item.mode)}`);
+                    transitionLabelParts.push(formatTemplate(
+                        t('metrics_ui.mode_label', 'Mode: {mode}'),
+                        {mode: formatModeLabel(item.mode)}
+                    ));
                 }
                 if (item.youtube_changed) {
-                    transitionLabelParts.push(`YT: ${formatYoutubeLabel(item.youtube_live_active)}`);
+                    transitionLabelParts.push(formatTemplate(
+                        t('metrics_ui.youtube_short_label', 'YT: {status}'),
+                        {status: formatYoutubeLabel(item.youtube_live_active)}
+                    ));
                 }
 
                 if (item.mode_changed) {
@@ -2144,22 +2222,22 @@ The project is licensed under GNU GPLv3, check the LICENSE file for details.
             const youtubeCount = Number(transitionCounts && transitionCounts.youtube ? transitionCounts.youtube : 0);
 
             return `
-                <span class="metrics-marker-item"><span class="metrics-marker-sample mode"></span>Mode changes: ${modeCount}</span>
-                <span class="metrics-marker-item"><span class="metrics-marker-sample youtube"></span>YouTubeLive changes: ${youtubeCount}</span>
+                <span class="metrics-marker-item"><span class="metrics-marker-sample mode"></span>${escapeHtml(formatTemplate(t('metrics_ui.mode_changes', 'Mode changes: {count}'), {count: modeCount}))}</span>
+                <span class="metrics-marker-item"><span class="metrics-marker-sample youtube"></span>${escapeHtml(formatTemplate(t('metrics_ui.youtube_changes', 'YouTube Live changes: {count}'), {count: youtubeCount}))}</span>
             `;
         }
 
         function formatModeLabel(mode) {
             const normalized = String(mode || '').toLowerCase();
-            if (normalized === 'cam') return 'Cam';
-            if (normalized === 'stream') return 'Stream';
-            return 'Unknown';
+            if (normalized === 'cam') return t('fields.Mode.options.Cam', 'Cam');
+            if (normalized === 'stream') return t('fields.Mode.options.Stream', 'Stream');
+            return t('metrics_ui.unknown', 'Unknown');
         }
 
         function formatYoutubeLabel(isActive) {
-            if (isActive === true) return 'On';
-            if (isActive === false) return 'Off';
-            return 'Unknown';
+            if (isActive === true) return t('runtime.on', 'On');
+            if (isActive === false) return t('runtime.off', 'Off');
+            return t('metrics_ui.unknown', 'Unknown');
         }
 
         function splitSeriesByGaps(points, gapThresholdSeconds) {
@@ -2260,16 +2338,16 @@ The project is licensed under GNU GPLv3, check the LICENSE file for details.
             }
 
             const date = new Date(Number(timestamp) * 1000);
-            return date.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+            return date.toLocaleTimeString(WEBGUI_LOCALE, { hour: '2-digit', minute: '2-digit' });
         }
 
         function formatChartDateTime(timestamp) {
             if (!Number.isFinite(Number(timestamp))) {
-                return 'n/a';
+                return t('runtime.not_available', 'n/a');
             }
 
             const date = new Date(Number(timestamp) * 1000);
-            return date.toLocaleString();
+            return date.toLocaleString(WEBGUI_LOCALE);
         }
 
         function escapeHtml(value) {
@@ -2337,8 +2415,8 @@ The project is licensed under GNU GPLv3, check the LICENSE file for details.
             const action = cameraServiceActive ? 'pause' : 'play';
             pauseButton.disabled = true;
             updateDeviceActionStatus(action === 'pause'
-                ? 'Stopping camera service...'
-                : 'Starting camera service...');
+                ? t('runtime.stopping_service', 'Stopping camera service...')
+                : t('runtime.starting_service', 'Starting camera service...'));
 
             try {
                 const response = await fetch('/api/service/camera-service-toggle', {
@@ -2472,16 +2550,17 @@ The project is licensed under GNU GPLv3, check the LICENSE file for details.
                 return;
             }
 
-            const confirmed = window.confirm(
+            const confirmed = window.confirm(t(
+                'calibration.confirm',
                 'Place a white paper so it fills most of the frame, keep normal lighting, then click OK to start white balance calibration. The camera service will be temporarily stopped and restarted automatically.'
-            );
+            ));
             if (!confirmed) {
                 return;
             }
 
             calibrateBtn.disabled = true;
-            updateDeviceActionStatus('White balance calibration in progress. Camera service will be restored automatically.');
-            updateWbCalibrationStatus('Calibrating white balance... this can take around 10-20 seconds.');
+            updateDeviceActionStatus(t('calibration.in_progress', 'White balance calibration in progress. Camera service will be restored automatically.'));
+            updateWbCalibrationStatus(t('calibration.calibrating', 'Calibrating white balance... this can take around 10-20 seconds.'));
 
             try {
                 const response = await fetch('/api/tools/wb-calibrate', {
@@ -2495,8 +2574,8 @@ The project is licensed under GNU GPLv3, check the LICENSE file for details.
                     const red = Number(data.white_balance_red_gain).toFixed(4);
                     const blue = Number(data.white_balance_blue_gain).toFixed(4);
                     const restartText = data.service_restarted
-                        ? 'camera service restarted in previous mode.'
-                        : 'camera service was not running, no restart required.';
+                        ? t('calibration.restarted', 'camera service restarted in previous mode.')
+                        : t('calibration.not_running', 'camera service was not running, no restart required.');
 
                     const redField = document.getElementById('Cam.white_balance_red_gain');
                     const blueField = document.getElementById('Cam.white_balance_blue_gain');
@@ -2512,7 +2591,10 @@ The project is licensed under GNU GPLv3, check the LICENSE file for details.
                         awbField.checked = false;
                     }
 
-                    const statusMessage = `Calibration complete. Manual WB set to R=${red}, B=${blue}; ${restartText}`;
+                    const statusMessage = formatTemplate(
+                        t('calibration.complete', 'Calibration complete. Manual WB set to R={red}, B={blue}; {restart}'),
+                        {red, blue, restart: restartText}
+                    );
                     updateWbCalibrationStatus(statusMessage);
                     updateDeviceActionStatus(apiText(data, 'message', t('ui.wb_completed', 'White balance calibration completed.')));
                     showMessage(statusMessage, 'success');
@@ -2523,14 +2605,17 @@ The project is licensed under GNU GPLv3, check the LICENSE file for details.
                     updatePendingChanges();
                 } else {
                     const errorMessage = apiText(data, 'error', apiText(data, 'message', t('ui.wb_failed', 'White balance calibration failed.')));
-                    updateWbCalibrationStatus(`Calibration failed: ${errorMessage}`, true);
+                    updateWbCalibrationStatus(formatTemplate(
+                        t('calibration.failed', 'Calibration failed: {message}'),
+                        {message: errorMessage}
+                    ), true);
                     updateDeviceActionStatus(t('ui.wb_failed', 'White balance calibration failed.'));
                     showMessage(errorMessage, 'error');
                     await refreshCameraServiceState();
                 }
             } catch (error) {
                 console.error('WB calibration failed:', error);
-                updateWbCalibrationStatus('Calibration failed due to connection or server error.', true);
+                updateWbCalibrationStatus(t('calibration.failed_connection', 'Calibration failed due to connection or server error.'), true);
                 updateDeviceActionStatus(t('ui.wb_failed_retry', 'White balance calibration failed. Please try again.'));
                 showMessage(t('ui.wb_failed_retry', 'White balance calibration failed. Please try again.'), 'error');
                 await refreshCameraServiceState();
@@ -2629,7 +2714,7 @@ The project is licensed under GNU GPLv3, check the LICENSE file for details.
             if (!conflict) return;
             const latest = document.createElement('button');
             latest.type = 'button';
-            latest.textContent = 'Use latest';
+            latest.textContent = t('pending_ui.use_latest', 'Use latest');
             latest.addEventListener('click', () => {
                 applyError = '';
                 state.baseline = state.latest;
@@ -2641,11 +2726,11 @@ The project is licensed under GNU GPLv3, check the LICENSE file for details.
             });
             const mine = document.createElement('button');
             mine.type = 'button';
-            mine.textContent = 'Keep mine';
+            mine.textContent = t('pending_ui.keep_mine', 'Keep mine');
             mine.addEventListener('click', () => {
                 state.baseline = state.latest;
                 state.conflict = false;
-                setFieldStatus(state, 'Saving…');
+                setFieldStatus(state, t('pending_ui.saving', 'Saving…'));
                 autoSave(state);
             });
             status.appendChild(document.createTextNode(' '));
@@ -2668,7 +2753,7 @@ The project is licensed under GNU GPLv3, check the LICENSE file for details.
                 value = getInputValue(state);
             } catch (_) {
                 state.error = true;
-                setFieldStatus(state, 'Invalid value. Correct it before applying.');
+                setFieldStatus(state, t('pending_ui.invalid_value', 'Invalid value. Correct it before applying.'));
                 renderPendingStatus();
                 return;
             }
@@ -2693,12 +2778,12 @@ The project is licensed under GNU GPLv3, check the LICENSE file for details.
                     if (response.status === 409 && !state.sensitive && Object.prototype.hasOwnProperty.call(data, 'current')) {
                         state.conflict = state.error = true;
                         state.latest = data.current;
-                        setFieldStatus(state, 'This setting changed elsewhere. Choose how to resolve the conflict.', true);
+                        setFieldStatus(state, t('pending_ui.conflict', 'This setting changed elsewhere. Choose how to resolve the conflict.'), true);
                     } else if (!response.ok || !data.success) {
                         state.error = true;
                         setFieldStatus(state, data.saved
-                            ? 'Settings were saved, but restart tracking could not be confirmed. Check the web service and restart the camera service manually.'
-                            : 'Save failed. Change the field to retry.');
+                            ? t('pending_ui.saved_restart_tracking_error', 'Settings were saved, but restart tracking could not be confirmed. Check the web service and restart the camera service manually.')
+                            : t('pending_ui.save_failed', 'Save failed. Change the field to retry.'));
                     } else {
                         if (!state.sensitive) state.baseline = data.value;
                         if (state.editRevision === revision) {
@@ -2712,7 +2797,7 @@ The project is licensed under GNU GPLv3, check the LICENSE file for details.
                     }
                 } catch (_) {
                     state.error = true;
-                    setFieldStatus(state, 'Save failed. Check the connection and change the field to retry.');
+                    setFieldStatus(state, t('pending_ui.save_failed_connection', 'Save failed. Check the connection and change the field to retry.'));
                 }
             }).finally(() => {
                 state.queued--;
@@ -2761,16 +2846,19 @@ The project is licensed under GNU GPLv3, check the LICENSE file for details.
             const changes = pendingStatus ? Object.keys(pendingStatus.changes || {}) : [];
             button.disabled = applyingSettings || !pendingStatus || changes.length === 0;
             light.className = 'status-light' + (changes.length ? ' stopped' : '');
-            if (applyingSettings) text.textContent = 'Waiting for saves and requesting restart…';
+            if (applyingSettings) text.textContent = t('pending_ui.waiting_saves', 'Waiting for saves and requesting restart…');
             else if (applyError) text.textContent = applyError;
-            else if (blocked) text.textContent = 'Unsaved, invalid, or conflicting edits must be resolved before restart.';
-            else if (refreshError) text.textContent = 'Could not refresh settings. Displayed values may be out of date.';
-            else if (!pendingStatus) text.textContent = 'Could not check pending settings.';
+            else if (blocked) text.textContent = t('pending_ui.blocked', 'Unsaved, invalid, or conflicting edits must be resolved before restart.');
+            else if (refreshError) text.textContent = t('pending_ui.refresh_error', 'Could not refresh settings. Displayed values may be out of date.');
+            else if (!pendingStatus) text.textContent = t('pending_ui.check_error', 'Could not check pending settings.');
             else if (pendingStatus.restart_requested) text.textContent = changes.length
-                ? 'Restart requested; additional settings are pending. Activation is not verified.'
-                : 'Restart requested. Activation is not verified.';
-            else if (changes.length) text.textContent = `${changes.length} setting(s) pending a restart request.`;
-            else text.textContent = 'No tracked settings changes pending. Activation is not verified.';
+                ? t('pending_ui.restart_additional', 'Restart requested; additional settings are pending. Activation is not verified.')
+                : t('pending_ui.restart_requested', 'Restart requested. Activation is not verified.');
+            else if (changes.length) text.textContent = formatTemplate(
+                t('pending_ui.changes_pending', '{count} setting(s) pending a restart request.'),
+                {count: changes.length}
+            );
+            else text.textContent = t('pending_ui.none_pending', 'No tracked settings changes pending. Activation is not verified.');
             const list = document.getElementById('changesList');
             list.textContent = '';
             changes.forEach(name => {
@@ -2807,7 +2895,7 @@ The project is licensed under GNU GPLv3, check the LICENSE file for details.
             try {
                 while (savesInFlight.size) await Promise.all(Array.from(savesInFlight));
                 if (Array.from(settingsFields.values()).some(state => state.dirty || state.error || state.conflict || state.queued)) {
-                    applyError = 'Cannot request restart: resolve unsaved or conflicting edits first.';
+                    applyError = t('pending_ui.blocked', 'Unsaved, invalid, or conflicting edits must be resolved before restart.');
                     return;
                 }
                 // Prevent a new edit between the final check and the restart request.
@@ -2818,7 +2906,7 @@ The project is licensed under GNU GPLv3, check the LICENSE file for details.
                     const response = await fetch('/api/service/apply-and-restart', {method: 'POST'});
                     const data = await response.json();
                     if (!response.ok || !data.success) {
-                        applyError = 'Restart request failed. Please try again.';
+                        applyError = t('pending_ui.restart_request_failed', 'Restart request failed. Check the connection and try again.');
                     } else {
                         pendingStatus = {changes: {}, restart_requested: Boolean(data.restart_requested)};
                     }
@@ -2826,7 +2914,7 @@ The project is licensed under GNU GPLv3, check the LICENSE file for details.
                     editable.forEach(field => field.disabled = false);
                 }
             } catch (_) {
-                applyError = 'Restart request failed. Check the connection and try again.';
+                applyError = t('pending_ui.restart_request_failed', 'Restart request failed. Check the connection and try again.');
             } finally {
                 applyingSettings = false;
                 renderPendingStatus();
@@ -2840,10 +2928,12 @@ The project is licensed under GNU GPLv3, check the LICENSE file for details.
             if (!viewer) return;
             document.querySelectorAll('.doc-card').forEach(b => b.classList.remove('active'));
             if (btn) btn.classList.add('active');
-            viewer.innerHTML = '<div class="docs-loading">⏳ Loading…</div>';
+            viewer.textContent = t('docs_ui.loading', '⏳ Loading…');
             fetch('/api/docs/' + docId)
                 .then(function(r) {
-                    if (!r.ok) return r.json().then(function(e) { throw new Error(e.error || r.status); });
+                    if (!r.ok) return r.json().then(function(e) {
+                        throw new Error(apiText(e, 'error', String(r.status)));
+                    });
                     return r.text();
                 })
                 .then(function(md) {
@@ -2854,7 +2944,10 @@ The project is licensed under GNU GPLv3, check the LICENSE file for details.
                     }
                 })
                 .catch(function(err) {
-                    viewer.innerHTML = '<div class="docs-placeholder">⚠️ Could not load document: ' + err.message + '</div>';
+                    viewer.innerHTML = `<div class="docs-placeholder">${escapeHtml(formatTemplate(
+                        t('docs_ui.load_failed', '⚠️ Could not load document: {message}'),
+                        {message: err.message}
+                    ))}</div>`;
                 });
         }
 
@@ -2923,18 +3016,18 @@ The project is licensed under GNU GPLv3, check the LICENSE file for details.
             
             if (!data) {
                 // Update regular widgets
-                setOptionalWidget(cpuTempValue, cpuTempWidget, 'Error', 'temperature-widget temp-unknown');
-                setOptionalWidget(ds18b20TempValue, ds18b20TempWidget, 'Error', 'temperature-widget temp-unknown');
-                setOptionalWidget(cpuLoadValue, cpuLoadWidget, 'Error', 'temperature-widget temp-unknown');
+                setOptionalWidget(cpuTempValue, cpuTempWidget, t('runtime.error', 'Error'), 'temperature-widget temp-unknown');
+                setOptionalWidget(ds18b20TempValue, ds18b20TempWidget, t('runtime.error', 'Error'), 'temperature-widget temp-unknown');
+                setOptionalWidget(cpuLoadValue, cpuLoadWidget, t('runtime.error', 'Error'), 'temperature-widget temp-unknown');
                 
                 // Update header widgets
-                if (cpuTempHeaderValue) cpuTempHeaderValue.textContent = 'Error';
-                if (ds18b20TempHeaderValue) ds18b20TempHeaderValue.textContent = 'Error';
+                if (cpuTempHeaderValue) cpuTempHeaderValue.textContent = t('runtime.error', 'Error');
+                if (ds18b20TempHeaderValue) ds18b20TempHeaderValue.textContent = t('runtime.error', 'Error');
                 if (cpuTempHeaderWidget) cpuTempHeaderWidget.className = 'temp-header-widget temp-unknown';
                 if (ds18b20TempHeaderWidget) ds18b20TempHeaderWidget.className = 'temp-header-widget temp-unknown';
-                if (diskSpaceHeaderValue) diskSpaceHeaderValue.textContent = 'Error';
+                if (diskSpaceHeaderValue) diskSpaceHeaderValue.textContent = t('runtime.error', 'Error');
                 if (diskSpaceHeaderWidget) diskSpaceHeaderWidget.className = 'temp-header-widget temp-unknown';
-                if (cpuLoadHeaderValue) cpuLoadHeaderValue.textContent = 'Error';
+                if (cpuLoadHeaderValue) cpuLoadHeaderValue.textContent = t('runtime.error', 'Error');
                 if (cpuLoadHeaderWidget) cpuLoadHeaderWidget.className = 'temp-header-widget temp-unknown';
                 return;
             }
@@ -2952,10 +3045,10 @@ The project is licensed under GNU GPLv3, check the LICENSE file for details.
                 if (cpuTempHeaderWidget) cpuTempHeaderWidget.className = `temp-header-widget ${tempClass}`;
             } else {
                 // Update regular widgets
-                setOptionalWidget(cpuTempValue, cpuTempWidget, 'Not available', 'temperature-widget temp-unknown');
+                setOptionalWidget(cpuTempValue, cpuTempWidget, t('runtime.not_available', 'Not available'), 'temperature-widget temp-unknown');
                 
                 // Update header widgets
-                if (cpuTempHeaderValue) cpuTempHeaderValue.textContent = 'Not available';
+                if (cpuTempHeaderValue) cpuTempHeaderValue.textContent = t('runtime.not_available', 'Not available');
                 if (cpuTempHeaderWidget) cpuTempHeaderWidget.className = 'temp-header-widget temp-unknown';
             }
             
@@ -2971,7 +3064,9 @@ The project is licensed under GNU GPLv3, check the LICENSE file for details.
                 if (ds18b20TempHeaderValue) ds18b20TempHeaderValue.textContent = tempText;
                 if (ds18b20TempHeaderWidget) ds18b20TempHeaderWidget.className = `temp-header-widget ${tempClass}`;
             } else {
-                const statusText = data.ds18b20_available ? 'Reading...' : 'Not available';
+                const statusText = data.ds18b20_available
+                    ? t('runtime.reading', 'Reading...')
+                    : t('runtime.not_available', 'Not available');
                 
                 // Update regular widgets
                 setOptionalWidget(ds18b20TempValue, ds18b20TempWidget, statusText, 'temperature-widget temp-unknown');
@@ -2984,7 +3079,7 @@ The project is licensed under GNU GPLv3, check the LICENSE file for details.
             // Update CPU load
             if (data.cpu_load_percent !== null && data.cpu_load_percent !== undefined) {
                 const coreText = (data.cpu_cores !== null && data.cpu_cores !== undefined)
-                    ? ` (${data.cpu_cores} cores)`
+                    ? ` ${formatTemplate(t('runtime.cpu_cores', '({count} cores)'), {count: data.cpu_cores})}`
                     : '';
                 const loadText = `${data.cpu_load_percent.toFixed(1)}%${coreText}`;
                 const loadClass = getCpuLoadClass(data.cpu_load_percent);
@@ -2994,9 +3089,9 @@ The project is licensed under GNU GPLv3, check the LICENSE file for details.
                 if (cpuLoadHeaderValue) cpuLoadHeaderValue.textContent = loadText;
                 if (cpuLoadHeaderWidget) cpuLoadHeaderWidget.className = `temp-header-widget ${loadClass}`;
             } else {
-                setOptionalWidget(cpuLoadValue, cpuLoadWidget, 'Not available', 'temperature-widget temp-unknown');
+                setOptionalWidget(cpuLoadValue, cpuLoadWidget, t('runtime.not_available', 'Not available'), 'temperature-widget temp-unknown');
 
-                if (cpuLoadHeaderValue) cpuLoadHeaderValue.textContent = 'Not available';
+                if (cpuLoadHeaderValue) cpuLoadHeaderValue.textContent = t('runtime.not_available', 'Not available');
                 if (cpuLoadHeaderWidget) cpuLoadHeaderWidget.className = 'temp-header-widget temp-unknown';
             }
 
@@ -3012,7 +3107,7 @@ The project is licensed under GNU GPLv3, check the LICENSE file for details.
                 if (diskSpaceHeaderValue) diskSpaceHeaderValue.textContent = `${freeText} / ${totalText}`;
                 if (diskSpaceHeaderWidget) diskSpaceHeaderWidget.className = `temp-header-widget ${diskClass}`;
             } else {
-                if (diskSpaceHeaderValue) diskSpaceHeaderValue.textContent = 'Not available';
+                if (diskSpaceHeaderValue) diskSpaceHeaderValue.textContent = t('runtime.not_available', 'Not available');
                 if (diskSpaceHeaderWidget) diskSpaceHeaderWidget.className = 'temp-header-widget temp-unknown';
             }
 
@@ -3073,7 +3168,7 @@ The project is licensed under GNU GPLv3, check the LICENSE file for details.
 
             if (hasError) {
                 statusLight.className = 'status-light';
-                statusText.textContent = 'Status check failed';
+                statusText.textContent = t('stream_ui.status_check_failed', 'Status check failed');
                 viewBtn.disabled = true;
                 streamInfo.style.display = 'none';
                 return;
@@ -3084,9 +3179,12 @@ The project is licensed under GNU GPLv3, check the LICENSE file for details.
                 statusLight.className = 'status-light running';
                 const clientCount = Number(streamStatus.stream_clients || 0);
                 const isIdling = Boolean(streamStatus.stream_idling);
-                statusText.textContent = isIdling
-                    ? `Streaming Active (idle, ${clientCount} clients)`
-                    : `Streaming Active (${clientCount} clients)`;
+                statusText.textContent = formatTemplate(
+                    isIdling
+                        ? t('stream_ui.active_idle', 'Streaming Active (idle, {count} clients)')
+                        : t('stream_ui.active', 'Streaming Active ({count} clients)'),
+                    {count: clientCount}
+                );
                 viewBtn.disabled = false;
                 
                 // Show stream info
@@ -3094,12 +3192,18 @@ The project is licensed under GNU GPLv3, check the LICENSE file for details.
                 document.getElementById('streamUrl').textContent = streamStatus.url;
                 document.getElementById('streamResolution').textContent = 
                     `${streamStatus.resolution[0]} × ${streamStatus.resolution[1]}`;
-                document.getElementById('streamFramerate').textContent = `${streamStatus.framerate} FPS (target)`;
+                document.getElementById('streamFramerate').textContent = formatTemplate(
+                    t('stream_ui.target_fps', '{fps} FPS (target)'),
+                    {fps: streamStatus.framerate}
+                );
                 
                 // Update actual FPS with color coding
                 const actualFps = streamStatus.actual_fps || 0;
                 const actualFpsElement = document.getElementById('actualFps');
-                actualFpsElement.textContent = `${actualFps} FPS`;
+                actualFpsElement.textContent = formatTemplate(
+                    t('stream_ui.fps', '{fps} FPS'),
+                    {fps: actualFps}
+                );
                 
                 // Color code based on performance vs target
                 const targetFps = streamStatus.framerate;
@@ -3113,7 +3217,9 @@ The project is licensed under GNU GPLv3, check the LICENSE file for details.
                 }
 
                 document.getElementById('streamClients').textContent = `${clientCount}`;
-                document.getElementById('streamCaptureMode').textContent = isIdling ? 'Idle' : 'Active';
+                document.getElementById('streamCaptureMode').textContent = isIdling
+                    ? t('stream_ui.idle', 'Idle')
+                    : t('stream_ui.mode_active', 'Active');
 
                 const youtube = streamStatus.youtube;
                 const youtubeStatusItem = document.getElementById('youtubeStatusItem');
@@ -3133,12 +3239,20 @@ The project is licensed under GNU GPLv3, check the LICENSE file for details.
                 if (youtube && youtube.enabled) {
                     const publisher = youtube.publisher || {};
                     const forwarder = youtube.forwarder || {};
-                    const runningText = youtube.running ? 'Running' : 'Enabled';
+                    const runningText = youtube.running
+                        ? t('stream_ui.running', 'Running')
+                        : t('stream_ui.enabled', 'Enabled');
                     if (youtubeStatus) youtubeStatus.textContent = `${runningText}`;
                     if (youtubeForwardFps) youtubeForwardFps.textContent = `${Number(publisher.published_fps || 0).toFixed(2)} FPS`;
                     if (youtubeAvgPublishMs) youtubeAvgPublishMs.textContent = `${Number(publisher.avg_publish_ms || 0).toFixed(1)} ms`;
                     if (youtubeMaxPublishMs) youtubeMaxPublishMs.textContent = `${Number(publisher.max_publish_ms || 0).toFixed(1)} ms`;
-                    if (youtubeDroppedFrames) youtubeDroppedFrames.textContent = `${Number(publisher.frame_dropped || 0)} dropped / ${Number(forwarder.frames_seen || 0)} seen`;
+                    if (youtubeDroppedFrames) youtubeDroppedFrames.textContent = formatTemplate(
+                        t('stream_ui.dropped_seen', '{dropped} dropped / {seen} seen'),
+                        {
+                            dropped: Number(publisher.frame_dropped || 0),
+                            seen: Number(forwarder.frames_seen || 0)
+                        }
+                    );
 
                     if (youtubeStatusItem) youtubeStatusItem.style.display = 'flex';
                     if (youtubeForwardFpsItem) youtubeForwardFpsItem.style.display = 'flex';
@@ -3154,7 +3268,9 @@ The project is licensed under GNU GPLv3, check the LICENSE file for details.
                 }
 
                 if (recorder && recorder.enabled) {
-                    const recorderText = recorder.running ? 'Active' : 'Inactive';
+                    const recorderText = recorder.running
+                        ? t('stream_ui.mode_active', 'Active')
+                        : t('stream_ui.inactive', 'Inactive');
                     if (recorderStatus) recorderStatus.textContent = recorderText;
                     if (recorderStatusItem) recorderStatusItem.style.display = 'flex';
                 } else {
@@ -3162,7 +3278,7 @@ The project is licensed under GNU GPLv3, check the LICENSE file for details.
                 }
             } else {
                 statusLight.className = 'status-light stopped';
-                statusText.textContent = 'Streaming Stopped';
+                statusText.textContent = t('stream_ui.stopped', 'Streaming Stopped');
                 viewBtn.disabled = true;
                 streamInfo.style.display = 'none';
             }
@@ -3220,23 +3336,26 @@ The project is licensed under GNU GPLv3, check the LICENSE file for details.
             const backupInfo = document.getElementById('backupInfo');
 
             // Update version info
-            currentVersionSpan.textContent = updateInfo.current_version || 'Unknown';
-            lastCheckSpan.textContent = updateInfo.last_check || 'Never';
+            currentVersionSpan.textContent = updateInfo.current_version || t('metrics_ui.unknown', 'Unknown');
+            lastCheckSpan.textContent = updateInfo.last_check || t('updates_ui.never', 'Never');
 
             // Handle update availability
             if (updateInfo.has_update) {
                 availableVersionSpan.textContent = updateInfo.available_version;
                 availableVersionDiv.style.display = 'block';
                 updateNotification.style.display = 'block';
-                updateNotificationText.textContent = `New version ${updateInfo.available_version} is available!`;
+                updateNotificationText.textContent = formatTemplate(
+                    t('updates_ui.new_version', 'New version {version} is available!'),
+                    {version: updateInfo.available_version}
+                );
                 changelogBtn.style.display = 'inline-block';
                 applyBtn.style.display = 'inline-block';
                 backupInfo.style.display = 'block';
 
                 // Show the release notes for the available update immediately.
                 changelogContainer.style.display = 'block';
-                changelogBtn.textContent = '📄 Hide Release Notes';
-                changelogContent.textContent = updateInfo.changelog || 'No release notes available.';
+                changelogBtn.textContent = t('updates_ui.hide_release_notes', '📄 Hide Release Notes');
+                changelogContent.textContent = updateInfo.changelog || t('updates_ui.no_release_notes', 'No release notes available.');
             } else {
                 availableVersionDiv.style.display = 'none';
                 updateNotification.style.display = 'none';
@@ -3244,45 +3363,45 @@ The project is licensed under GNU GPLv3, check the LICENSE file for details.
                 applyBtn.style.display = 'none';
                 backupInfo.style.display = 'none';
                 changelogContainer.style.display = 'none';
-                changelogContent.textContent = 'No release notes available.';
+                changelogContent.textContent = t('updates_ui.no_release_notes', 'No release notes available.');
             }
 
             // Handle status-specific UI updates
             switch (updateInfo.update_status) {
                 case 'checking':
-                    showUpdateProgress('Checking for updates...', 30);
+                    showUpdateProgress(t('updates_ui.checking', 'Checking for updates...'), 30);
                     checkBtn.disabled = true;
-                    checkBtn.textContent = '🔄 Checking...';
+                    checkBtn.textContent = t('updates_ui.checking_button', '🔄 Checking...');
                     break;
                 case 'downloading':
-                    showUpdateProgress('Downloading update...', 70);
+                    showUpdateProgress(t('updates_ui.downloading', 'Downloading update...'), 70);
                     checkBtn.disabled = true;
                     applyBtn.disabled = true;
                     break;
                 case 'applying':
-                    showUpdateProgress('Applying update...', 90);
+                    showUpdateProgress(t('updates_ui.applying_progress', 'Applying update...'), 90);
                     checkBtn.disabled = true;
                     applyBtn.disabled = true;
-                    applyBtn.textContent = '🔄 Applying...';
+                    applyBtn.textContent = t('updates_ui.applying_button', '🔄 Applying...');
                     break;
                 case 'error':
                     hideUpdateProgress();
                     checkBtn.disabled = false;
-                    checkBtn.textContent = '🔍 Check for Updates';
+                    checkBtn.textContent = t('updates_ui.check', '🔍 Check for Updates');
                     applyBtn.disabled = false;
-                    applyBtn.textContent = '⬆️ Apply Update';
+                    applyBtn.textContent = t('updates_ui.apply', '⬆️ Apply Update');
                     break;
                 default: // idle
                     hideUpdateProgress();
                     checkBtn.disabled = false;
-                    checkBtn.textContent = '🔍 Check for Updates';
+                    checkBtn.textContent = t('updates_ui.check', '🔍 Check for Updates');
                     applyBtn.disabled = false;
-                    applyBtn.textContent = '⬆️ Apply Update';
+                    applyBtn.textContent = t('updates_ui.apply', '⬆️ Apply Update');
             }
         }
 
         function checkForUpdates() {
-            showUpdateProgress('Initiating update check...', 10);
+            showUpdateProgress(t('updates_ui.initiating_check', 'Initiating update check...'), 10);
 
             // Update timestamp immediately in the UI — don't wait for the round-trip
             const nowStr = new Date().toLocaleString('sv-SE').replace('T', ' ').substring(0, 19);
@@ -3302,30 +3421,33 @@ The project is licensed under GNU GPLv3, check the LICENSE file for details.
                     if (lastCheckSpan) lastCheckSpan.textContent = now;
 
                     if (data.status === 'update_available') {
-                        showMessage(apiText(data, 'message', `Update available: v${data.available_version}`), 'success');
+                        showMessage(apiText(data, 'message', formatTemplate(
+                            t('api.updates.available', 'Update available: v{version}'),
+                            {version: data.available_version}
+                        )), 'success');
                     } else {
-                        showMessage(apiText(data, 'message', 'Already up to date'), 'info');
+                        showMessage(apiText(data, 'message', t('api.raw.up_to_date', 'Already up to date')), 'info');
                     }
                     // Full UI refresh to pick up status/available_version from backend
                     updateUpdateStatus();
                 } else {
-                    showMessage(apiText(data, 'error', apiText(data, 'message', 'Failed to start update check')), 'error');
+                    showMessage(apiText(data, 'error', apiText(data, 'message', t('updates_ui.check_failed', 'Failed to start update check'))), 'error');
                     hideUpdateProgress();
                 }
             })
             .catch(error => {
                 console.error('Error starting update check:', error);
-                showMessage('Failed to start update check', 'error');
+                showMessage(t('updates_ui.check_failed', 'Failed to start update check'), 'error');
                 hideUpdateProgress();
             });
         }
 
         function applyUpdate() {
-            if (!confirm('Are you sure you want to apply this update? The service will be restarted and may be unavailable for a few minutes.')) {
+            if (!confirm(t('updates_ui.confirm_apply', 'Are you sure you want to apply this update? The service will be restarted and may be unavailable for a few minutes.'))) {
                 return;
             }
 
-            showUpdateProgress('Creating backup and applying update...', 50);
+            showUpdateProgress(t('updates_ui.creating_backup', 'Creating backup and applying update...'), 50);
             
             fetch('/api/updates/apply', {
                 method: 'POST',
@@ -3335,19 +3457,19 @@ The project is licensed under GNU GPLv3, check the LICENSE file for details.
             .then(data => {
                 if (data.success) {
                     const defaultMsg = data.backup_id
-                        ? `Update application started. Backup ID: ${data.backup_id}`
-                        : 'Update application started.';
+                        ? formatTemplate(t('updates_ui.apply_started_with_backup', 'Update application started. Backup ID: {backup_id}'), {backup_id: data.backup_id})
+                        : t('updates_ui.apply_started', 'Update application started.');
                     showMessage(apiText(data, 'message', defaultMsg), 'success');
-                    showUpdateProgress('Update applying - system will restart...', 95);
+                    showUpdateProgress(t('updates_ui.applying_restart', 'Update applying - system will restart...'), 95);
                     startApplyStatusPolling();
                 } else {
-                    showMessage(apiText(data, 'error', apiText(data, 'message', 'Failed to apply update')), 'error');
+                    showMessage(apiText(data, 'error', apiText(data, 'message', t('updates_ui.apply_failed', 'Failed to apply update'))), 'error');
                     hideUpdateProgress();
                 }
             })
             .catch(error => {
                 console.error('Error applying update:', error);
-                showMessage('Failed to apply update', 'error');
+                showMessage(t('updates_ui.apply_failed', 'Failed to apply update'), 'error');
                 hideUpdateProgress();
             });
         }
@@ -3366,7 +3488,7 @@ The project is licensed under GNU GPLv3, check the LICENSE file for details.
                         const done = updateInfo.update_status === 'idle' || updateInfo.update_status === 'error';
                         if (done) {
                             if (updateInfo.update_status === 'idle' && !updateInfo.has_update) {
-                                showMessage('Update completed successfully', 'success');
+                                showMessage(t('updates_ui.completed', 'Update completed successfully'), 'success');
                             }
                             return;
                         }
@@ -3391,10 +3513,10 @@ The project is licensed under GNU GPLv3, check the LICENSE file for details.
             const changelogBtn = document.getElementById('viewChangelogBtn');
             
             if (changelogContainer.style.display === 'none') {
-                changelogBtn.textContent = '📄 Hide Release Notes';
+                changelogBtn.textContent = t('updates_ui.hide_release_notes', '📄 Hide Release Notes');
                 changelogContainer.style.display = 'block';
             } else {
-                changelogBtn.textContent = '📄 View Release Notes';
+                changelogBtn.textContent = t('updates_ui.view_release_notes', '📄 View Release Notes');
                 changelogContainer.style.display = 'none';
             }
         }
@@ -3425,10 +3547,16 @@ The project is licensed under GNU GPLv3, check the LICENSE file for details.
 
             const flashDiv = document.createElement('div');
             flashDiv.className = `flash-message flash-${type}`;
-            flashDiv.innerHTML = `
-                <span class="flash-text">${message}</span>
-                <button type="button" class="flash-close" onclick="this.parentElement.remove()">&times;</button>
-            `;
+            const flashText = document.createElement('span');
+            flashText.className = 'flash-text';
+            flashText.textContent = message;
+            const closeButton = document.createElement('button');
+            closeButton.type = 'button';
+            closeButton.className = 'flash-close';
+            closeButton.setAttribute('aria-label', t('ui.close', 'Close'));
+            closeButton.textContent = '×';
+            closeButton.addEventListener('click', () => flashDiv.remove());
+            flashDiv.append(flashText, closeButton);
             
             flashContainer.appendChild(flashDiv);
 
@@ -3448,7 +3576,7 @@ The project is licensed under GNU GPLv3, check the LICENSE file for details.
                 document.getElementById('publishMqttDiscoveryBtn')
             ].filter(Boolean);
             buttons.forEach(item => item.disabled = true);
-            status.textContent = 'Working…';
+            status.textContent = t('pending_ui.working', 'Working…');
             try {
                 const response = await fetch(endpoint, {
                     method: 'POST',
@@ -3456,13 +3584,23 @@ The project is licensed under GNU GPLv3, check the LICENSE file for details.
                     body: JSON.stringify(payload)
                 });
                 const result = await response.json();
-                status.textContent = result.message || result.error || (result.success ? 'Done.' : 'Request failed.');
+                status.textContent = apiText(
+                    result,
+                    'message',
+                    apiText(result, 'error', t(
+                        result.success ? 'api.raw.mqtt_action_done' : 'api.raw.mqtt_request_failed',
+                        result.success ? 'Done.' : 'Request failed.'
+                    ))
+                );
                 status.style.color = result.success ? 'var(--success-color)' : 'var(--danger-color)';
                 if (result.success && endpoint.endsWith('/credentials')) {
                     document.getElementById('mqttBrokerPassword').value = '';
                 }
             } catch (_error) {
-                status.textContent = 'Request failed. Check the web service and MQTT settings.';
+                status.textContent = t(
+                    'api.raw.mqtt_request_failed_details',
+                    'Request failed. Check the web service and MQTT settings.'
+                );
                 status.style.color = 'var(--danger-color)';
             } finally {
                 buttons.forEach(item => item.disabled = false);

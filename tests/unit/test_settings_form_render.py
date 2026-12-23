@@ -39,6 +39,8 @@ def test_rendered_baselines_are_safe_and_sensitive_values_are_not_rendered():
     rendered = env.get_template('settings_form.html').render(
         current_level='advanced', current_lang='en', hostname='camera', i18n={},
         grouped_schema={'Settings': fields}, current_values=values,
+        language_options=[{'code': 'en', 'name': 'English'}, {'code': 'sv', 'name': 'Svenska'}],
+        webgui_locale='en-GB',
     )
     parser = FieldParser()
     parser.feed(rendered)

@@ -1,11 +1,303 @@
 {
   "sections": {
     "System": "System",
-    "Updates": "Updates",
-    "Camera": "Camera",
-    "Stream": "Stream",
-    "Vision": "Vision",
-    "Storage": "Storage"
+    "Updates": "Aktualisierungen",
+    "Camera": "Kamera",
+    "Stream": "Live-Stream",
+    "Vision": "Bildverarbeitung",
+    "Storage": "Speicher",
+    "Home Assistant MQTT": "Home Assistant MQTT",
+    "YouTube Live": "YouTube Live",
+    "Updates (OTA)": "OTA-Aktualisierungen"
   },
-  "fields": {}
+  "fields": {
+    "Mode": {
+      "name": "Kameramodus",
+      "description": "Betriebsmodus der Kamera",
+      "options": {
+        "Cam": "Kamera",
+        "Stream": "Stream"
+      }
+    },
+    "OtaEnable": {
+      "name": "OTA-Aktualisierungen",
+      "description": "Drahtlose Aktualisierungen aktivieren"
+    },
+    "DeviceName": {
+      "name": "Gerätename",
+      "description": "Beschreibender Name dieser Kamera, z. B. „Küche“ oder „Wohnzimmer“"
+    },
+    "TelemetryMQTT.enabled": {
+      "name": "Home-Assistant-MQTT-Telemetrie senden",
+      "description": "Kamera- und Systemstatus an einen MQTT-Broker senden"
+    },
+    "TelemetryMQTT.host": {
+      "name": "Broker-Host",
+      "description": "Hostname oder IP-Adresse des MQTT-Brokers"
+    },
+    "TelemetryMQTT.port": {
+      "name": "Broker-Port",
+      "description": "TCP-Port des MQTT-Brokers"
+    },
+    "TelemetryMQTT.username": {
+      "name": "Broker-Benutzername",
+      "description": "Optionaler MQTT-Benutzername"
+    },
+    "TelemetryMQTT.device_id": {
+      "name": "Geräte-ID",
+      "description": "Stabile ID aus Buchstaben, Ziffern, Unterstrichen oder Bindestrichen; leer verwendet den Hostnamen"
+    },
+    "TelemetryMQTT.device_name": {
+      "name": "Gerätebezeichnung",
+      "description": "In Home Assistant angezeigter Name; leer verwendet Produkttyp und Hostnamen"
+    },
+    "TelemetryMQTT.discovery_prefix": {
+      "name": "Discovery-Präfix",
+      "description": "MQTT-Discovery-Präfix von Home Assistant"
+    },
+    "TelemetryMQTT.base_topic": {
+      "name": "Status-Topic",
+      "description": "Optionales Basis-Topic; leer verwendet pyrpicam/<device_id>"
+    },
+    "TelemetryMQTT.interval_seconds": {
+      "name": "Sendeintervall (Sekunden)",
+      "description": "Wie oft der Kameradienst Statusdaten sendet"
+    },
+    "OTA.server_url": {
+      "name": "OTA-Server-URL",
+      "description": "Server-URL für OTA-Aktualisierungen"
+    },
+    "OTA.check_interval": {
+      "name": "Prüfintervall (s)",
+      "description": "Wie oft nach Aktualisierungen gesucht wird"
+    },
+    "OTA.auto_apply": {
+      "name": "Aktualisierungen automatisch installieren",
+      "description": "Gefundene Aktualisierungen automatisch installieren (nicht empfohlen)"
+    },
+    "OTA.notify_available": {
+      "name": "Bei verfügbaren Aktualisierungen benachrichtigen",
+      "description": "Bei neu gefundenen Aktualisierungen eine Meldung anzeigen"
+    },
+    "Cam.resolution": {
+      "name": "Bildauflösung",
+      "description": "Kameraauflösung (Breite × Höhe)"
+    },
+    "Cam.timeslot": {
+      "name": "Aufnahmeintervall (s)",
+      "description": "Zeit zwischen den Aufnahmen in Sekunden"
+    },
+    "Cam.publishers.file.publish": {
+      "name": "In Datei speichern",
+      "description": "Speichern von Bildern auf einer Netzwerkfreigabe aktivieren"
+    },
+    "Cam.publishers.file.location": {
+      "name": "Bildpfad",
+      "description": "Lokaler Pfad für die Bildspeicherung"
+    },
+    "Cam.publishers.youtube.publish": {
+      "name": "YouTube-Livestream",
+      "description": "YouTube Live parallel zum lokalen MJPEG-Stream aktivieren"
+    },
+    "Cam.publishers.youtube.rtmps_url": {
+      "name": "YouTube-RTMPS-URL",
+      "description": "RTMPS-Eingangs-URL aus YouTube Studio, ohne Streamschlüssel"
+    },
+    "Cam.publishers.youtube.stream_key": {
+      "name": "YouTube-Streamschlüssel",
+      "description": "Geheimer Streamschlüssel aus YouTube Studio"
+    },
+    "Cam.publishers.youtube.bitrate": {
+      "name": "YouTube-Bitrate",
+      "description": "Videobitrate für den YouTube-Livestream"
+    },
+    "Cam.publishers.youtube.fps": {
+      "name": "YouTube-Bildrate",
+      "description": "Zielbildrate für YouTube Live (Bilder pro Sekunde)"
+    },
+    "Cam.publishers.recorder.publish": {
+      "name": "Lokalen Stream aufnehmen",
+      "description": "Segmentierte Aufnahme des lokalen MJPEG-Streams aktivieren"
+    },
+    "Cam.publishers.recorder.location": {
+      "name": "Aufnahmepfad",
+      "description": "Ordner zum Speichern der Aufnahmesegmente"
+    },
+    "Cam.publishers.recorder.format": {
+      "name": "Aufnahmeformat",
+      "description": "Containerformat der Aufnahmesegmente. MKV ist robuster bei Stromausfällen; MP4 ist mit mehr Schnittprogrammen kompatibel."
+    },
+    "Cam.publishers.recorder.segment_seconds": {
+      "name": "Segmentlänge (s)",
+      "description": "Dauer jedes Aufnahmesegments in Sekunden"
+    },
+    "Cam.publishers.recorder.max_segments": {
+      "name": "Maximale Segmentanzahl",
+      "description": "Maximale Anzahl gespeicherter Segmente, bevor die ältesten gelöscht werden"
+    },
+    "Cam.brightness": {
+      "name": "Belichtungskorrektur",
+      "description": "Anpassung der Kamera-Belichtung"
+    },
+    "Cam.white_balance_mode": {
+      "name": "Weißabgleichmodus",
+      "description": "Automatischer oder fester Weißabgleich für Stream und Einzelbilder",
+      "options": {
+        "auto": "Automatisch",
+        "daylight": "Tageslicht",
+        "cloudy": "Bewölkt",
+        "tungsten": "Kunstlicht",
+        "fluorescent": "Leuchtstofflampe",
+        "indoor": "Innenbereich",
+        "incandescent": "Glühlampe"
+      }
+    },
+    "Cam.awb_enable": {
+      "name": "Automatischer Weißabgleich",
+      "description": "Automatischen Weißabgleich aktivieren; deaktivieren, um Rot- und Blauwerte manuell einzustellen"
+    },
+    "Cam.white_balance_red_gain": {
+      "name": "Weißabgleich Rotwert",
+      "description": "Manueller Rotwert bei deaktiviertem automatischem Weißabgleich"
+    },
+    "Cam.white_balance_blue_gain": {
+      "name": "Weißabgleich Blauwert",
+      "description": "Manueller Blauwert bei deaktiviertem automatischem Weißabgleich"
+    },
+    "Cam.saturation": {
+      "name": "Farbsättigung",
+      "description": "Farbsättigung für Stream und Einzelbilder"
+    },
+    "Cam.contrast": {
+      "name": "Kontrast",
+      "description": "Bildkontrast für Stream und Einzelbilder"
+    },
+    "Cam.sharpness": {
+      "name": "Schärfe",
+      "description": "Kantenschärfe des Bildes"
+    },
+    "Stream.resolution": {
+      "name": "Streamauflösung",
+      "description": "Auflösung des Streams (Breite × Höhe)"
+    },
+    "Stream.framerate": {
+      "name": "Stream-Bildrate",
+      "description": "Bilder pro Sekunde beim Streaming"
+    },
+    "Stream.idle_framerate": {
+      "name": "Bildrate bei inaktivem Stream",
+      "description": "Bilder pro Sekunde, wenn niemand den Stream ansieht"
+    },
+    "Stream.jpeg_quality": {
+      "name": "JPEG-Qualität",
+      "description": "Bildqualität des MJPEG-Streams. Höhere Werte verbessern die Qualität, erhöhen aber die CPU-Auslastung."
+    },
+    "Stream.mjpeg_bitrate_mbps": {
+      "name": "MJPEG-Bitrate (Mbit/s)",
+      "description": "Bitrate des MJPEG-Encoders; 0 wählt die Bitrate automatisch."
+    },
+    "Stream.port": {
+      "name": "Stream-Port",
+      "description": "Port des Streaming-Servers"
+    },
+    "Stream.pagetitle": {
+      "name": "Seitentitel",
+      "description": "Titel der Streaming-Seite"
+    },
+    "Stream.h1title": {
+      "name": "Seitenüberschrift",
+      "description": "Überschrift der Streaming-Seite"
+    },
+    "Stream.slow_client_protection_enabled": {
+      "name": "Langsame Stream-Clients trennen",
+      "description": "Clients mit wiederholten Zeitüberschreitungen beim Streamen trennen"
+    },
+    "Stream.slow_client_write_timeout_ms": {
+      "name": "Schreib-Timeout für langsame Clients (ms)",
+      "description": "Zeitlimit für das Senden jedes MJPEG-Bildes an langsame Clients"
+    },
+    "Stream.slow_client_max_consecutive_timeouts": {
+      "name": "Grenzwert für Client-Timeouts",
+      "description": "Client nach dieser Anzahl aufeinanderfolgender Zeitüberschreitungen trennen"
+    },
+    "Limits.wcputemp": {
+      "name": "CPU-Temperaturwarnung",
+      "description": "Schwellenwert für eine CPU-Temperaturwarnung"
+    },
+    "Light": {
+      "name": "Lichtstärke (%)",
+      "description": "Lichtintensität in Prozent"
+    },
+    "LightPwmFreq": {
+      "name": "PWM-Frequenz (Hz)",
+      "description": "PWM-Frequenz der Lichtsteuerung; höhere Werte verringern Flimmern"
+    },
+    "LogLevel": {
+      "name": "Protokollierungsstufe",
+      "description": "Detailgrad der Protokollmeldungen",
+      "options": {
+        "debug": "Fehlersuche",
+        "info": "Information",
+        "warning": "Warnung",
+        "error": "Fehler",
+        "critical": "Kritisch"
+      }
+    },
+    "LogToFile": {
+      "name": "In Datei protokollieren",
+      "description": "Protokollierung in eine Datei aktivieren"
+    },
+    "LogFilePath": {
+      "name": "Pfad zur Protokolldatei",
+      "description": "Pfad zur Protokolldatei"
+    },
+    "LogFileSize": {
+      "name": "Maximale Größe der Protokolldatei (Byte)",
+      "description": "Maximale Dateigröße vor dem Rotieren des Protokolls"
+    },
+    "LogFileBuCount": {
+      "name": "Anzahl der Protokollsicherungen",
+      "description": "Anzahl der nach der Rotation aufbewahrten Sicherungsdateien"
+    },
+    "MetricsLogToFile": {
+      "name": "Metriken in Datei protokollieren",
+      "description": "Separates strukturiertes Metrikprotokoll aktivieren"
+    },
+    "MetricsLogFilePath": {
+      "name": "Pfad zur Metrik-Protokolldatei",
+      "description": "Pfad zum strukturierten Metrikprotokoll"
+    },
+    "MetricsLogFileSize": {
+      "name": "Maximale Größe des Metrikprotokolls (Byte)",
+      "description": "Maximale Größe vor der Rotation des Metrikprotokolls"
+    },
+    "MetricsLogBackupCount": {
+      "name": "Anzahl der Metrikprotokoll-Sicherungen",
+      "description": "Anzahl der aufbewahrten rotierten Metrikprotokolle"
+    },
+    "MetricsInterval": {
+      "name": "Intervall für Metrik-Snapshots (s)",
+      "description": "Wie oft strukturierte Laufzeitmetriken geschrieben werden"
+    },
+    "storage_management.enabled": {
+      "name": "Speicherverwaltung aktivieren",
+      "description": "Automatische Verwaltung des verfügbaren Speicherplatzes aktivieren"
+    },
+    "storage_management.mode": {
+      "name": "Verwaltungsmodus",
+      "description": "Speichern anhalten oder alte Dateien löschen, wenn der Speicherplatz knapp wird",
+      "options": {
+        "stop_saving": "Speichern anhalten",
+        "delete_old": "Alte Dateien löschen"
+      }
+    },
+    "storage_management.threshold_value": {
+      "name": "Schwellenwert",
+      "description": "Schwellenwert für freien Speicherplatz in Megabyte"
+    },
+    "storage_management.threshold_unit": {
+      "name": "Schwellenwerteinheit",
+      "description": "Maßeinheit für den Schwellenwert des freien Speicherplatzes"
+    }
+  }
 }
