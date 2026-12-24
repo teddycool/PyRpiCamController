@@ -3,6 +3,7 @@
     "title": "Camera Settings",
     "header": "Camera Controller Settings",
     "camera_prefix": "Camera",
+    "section_shortcuts": "Jump to section",
     "language": {
       "label": "Language"
     },
@@ -37,7 +38,7 @@
     "homeassistant_title": "Home Assistant Settings",
     "metrics_title": "Metrics",
     "docs_title": "Documentation",
-    "status_desc": "Live status overview for streaming and OTA updates.",
+    "status_desc": "Live status overview for streaming, OTA updates, and system information.",
     "basic_desc": "Essential camera settings for normal operation.",
     "advanced_desc": "Advanced configuration options for experienced users.",
     "homeassistant_desc": "Configure Home Assistant MQTT integration settings.",
@@ -72,9 +73,19 @@
   "section": {
     "local_stream": "📹 Local Stream",
     "updates": "📦 Updates (OTA)",
+    "system_info": "System Information",
     "metrics_history": "📈 Metrics History",
     "documentation": "📖 Documentation",
     "apply_changes": "⚙️ Apply Changes"
+  },
+  "system_info": {
+    "pi_model": "Raspberry Pi model",
+    "memory": "Usable RAM",
+    "camera": "Configured camera",
+    "os": "Operating system",
+    "kernel": "Kernel",
+    "architecture": "Architecture",
+    "unavailable": "Unavailable"
   },
   "apply": {
     "changed_restart": "⚠️ Settings changed - restart needed to apply:",

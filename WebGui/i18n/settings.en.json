@@ -1,6 +1,7 @@
 {
   "sections": {
     "System": "System",
+    "Logging": "Logging",
     "Updates": "Updates",
     "Camera": "Camera",
     "Stream": "Stream",

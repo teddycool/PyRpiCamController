@@ -3,6 +3,7 @@
     "title": "Kamerainställningar",
     "header": "Kamerakontroller – inställningar",
     "camera_prefix": "Kamera",
+    "section_shortcuts": "Hoppa till avsnitt",
     "language": {
       "label": "Språk"
     },
@@ -37,7 +38,7 @@
     "homeassistant_title": "Home Assistant-inställningar",
     "metrics_title": "Mätvärden",
     "docs_title": "Dokumentation",
-    "status_desc": "Liveöversikt för stream och OTA-uppdateringar.",
+    "status_desc": "Översikt över videoström, OTA-uppdateringar och systeminformation.",
     "basic_desc": "Viktiga kamerainställningar för normal drift.",
     "advanced_desc": "Avancerade konfigurationsval för erfarna användare.",
     "homeassistant_desc": "Konfigurera Home Assistant MQTT-integrationen.",
@@ -70,11 +71,21 @@
     "status_ready": "Redo att stoppa/starta kameratjänsten, starta om eller stänga av kameran."
   },
   "section": {
-    "local_stream": "📹 Lokal stream",
+    "local_stream": "📹 Videoström",
     "updates": "📦 Uppdateringar (OTA)",
+    "system_info": "Systeminformation",
     "metrics_history": "📈 Historik för mätvärden",
     "documentation": "📖 Dokumentation",
     "apply_changes": "⚙️ Verkställ ändringar"
+  },
+  "system_info": {
+    "pi_model": "Raspberry Pi-modell",
+    "memory": "Tillgängligt systemminne",
+    "camera": "Konfigurerad kamera",
+    "os": "Operativsystem",
+    "kernel": "Kärna",
+    "architecture": "Arkitektur",
+    "unavailable": "Inte tillgängligt"
   },
   "apply": {
     "changed_restart": "⚠️ Inställningar ändrade - omstart krävs för att verkställa:",
@@ -93,7 +104,7 @@
     "reboot_title": "Starta om kameraenhet",
     "reboot_confirm_button": "OK, starta om",
     "reboot_status": "Omstart begärd. Kameraenheten startar snart om.",
-    "reboot_warning": "Detta tvingar kameraenheten att starta om. Webbgränssnitt och stream kopplas från en kort stund under omstarten. Klicka OK endast om du vill fortsätta.",
+    "reboot_warning": "Detta tvingar kameraenheten att starta om. Webbgränssnitt och videoström kopplas från en kort stund under omstarten. Klicka OK endast om du vill fortsätta.",
     "shutdown_title": "Stäng av kameraenhet",
     "shutdown_confirm_button": "OK, stäng av",
     "shutdown_status": "Avstängning begärd. När kameran stängt av, dra ur och anslut strömmen igen för att starta den.",
@@ -195,8 +206,8 @@
       "max_publish_time": "Maximal publiceringstid:",
       "youtube_dropped": "Borttappade YouTube-bilder:",
       "recording": "Inspelning:",
-      "view_stream": "Visa ström:",
-      "open_stream": "👁️ Öppna ström"
+      "view_stream": "Visa videoström:",
+      "open_stream": "👁️ Öppna videoström"
     },
     "updates_ui": {
       "current_version": "Nuvarande version:",

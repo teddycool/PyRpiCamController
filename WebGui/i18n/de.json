@@ -3,6 +3,7 @@
     "title": "Kameraeinstellungen",
     "header": "Kamerasteuerung – Einstellungen",
     "camera_prefix": "Kamera",
+    "section_shortcuts": "Zum Abschnitt springen",
     "language": {
       "label": "Sprache",
       "english": "Englisch",
@@ -40,7 +41,7 @@
     "homeassistant_title": "Home-Assistant-Einstellungen",
     "metrics_title": "Messwerte",
     "docs_title": "Documentation",
-    "status_desc": "Live-Übersicht über Streaming und OTA-Aktualisierungen.",
+    "status_desc": "Übersicht über Streaming, OTA-Aktualisierungen und Systeminformationen.",
     "basic_desc": "Wichtige Kameraeinstellungen für den normalen Betrieb.",
     "advanced_desc": "Erweiterte Konfigurationsoptionen für erfahrene Benutzer.",
     "homeassistant_desc": "Home-Assistant-MQTT-Integration konfigurieren.",
@@ -75,9 +76,19 @@
   "section": {
     "local_stream": "📹 Lokaler Stream",
     "updates": "📦 Aktualisierungen (OTA)",
+    "system_info": "Systeminformationen",
     "metrics_history": "📈 Messwertverlauf",
     "documentation": "📖 Dokumentation",
     "apply_changes": "⚙️ Änderungen übernehmen"
+  },
+  "system_info": {
+    "pi_model": "Raspberry-Pi-Modell",
+    "memory": "Nutzbarer Arbeitsspeicher",
+    "camera": "Konfigurierte Kamera",
+    "os": "Betriebssystem",
+    "kernel": "Kernel",
+    "architecture": "Architektur",
+    "unavailable": "Nicht verfügbar"
   },
   "apply": {
     "all_active": "Alle Einstellungen sind aktiv – kein Neustart erforderlich",

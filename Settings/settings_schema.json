@@ -56,19 +56,19 @@
       "inside_id": {
         "value": "auto",
         "type": "text",
-        "ui": {"name": "Inside-box sensor", "section": "Temperature sensors", "description": "Automatically assign the only detected sensor, or select its stable ID.", "level": "basic"},
+        "ui": {"name": "Inside-box sensor", "section": "Temperature sensors", "description": "Automatically assign the only detected sensor, or select its stable ID.", "level": "advanced"},
         "web_editable": true
       },
       "second_id": {
         "value": "",
         "type": "text",
-        "ui": {"name": "Second sensor", "section": "Temperature sensors", "description": "Select the sensor used elsewhere in the hive.", "level": "basic"},
+        "ui": {"name": "Second sensor", "section": "Temperature sensors", "description": "Select the sensor used elsewhere in the hive.", "level": "advanced"},
         "web_editable": true
       },
       "second_name": {
         "value": "",
         "type": "text",
-        "ui": {"name": "Second sensor name", "section": "Temperature sensors", "description": "Optional display name for the second sensor; blank uses Hive temperature.", "level": "basic"},
+        "ui": {"name": "Second sensor name", "section": "Temperature sensors", "description": "Optional display name for the second sensor; blank uses Hive temperature.", "level": "advanced"},
         "web_editable": true
       }
     },
@@ -1060,7 +1060,7 @@
       ],
       "ui": {
         "name": "Log Level",
-        "section": "System",
+        "section": "Logging",
         "description": "Detail level for logging",
         "level": "advanced"
       },
@@ -1072,7 +1072,7 @@
       "type": "bool",
       "ui": {
         "name": "Log to File",
-        "section": "System",
+        "section": "Logging",
         "description": "Enable logging to file",
         "level": "advanced"
       },
@@ -1084,7 +1084,7 @@
       "type": "text",
       "ui": {
         "name": "Local Log File Path",
-        "section": "System",
+        "section": "Logging",
         "description": "Path to the log file",
         "level": "advanced"
       },
@@ -1098,7 +1098,7 @@
       "max": 10000000,
       "ui": {
         "name": "Max Log File Size (bytes)",
-        "section": "System",
+        "section": "Logging",
         "description": "Maximum log file size before rotation",
         "level": "advanced"
       },
@@ -1112,7 +1112,7 @@
       "max": 20,
       "ui": {
         "name": "Log Backup Count",
-        "section": "System",
+        "section": "Logging",
         "description": "Number of backup log files to retain after rotation",
         "level": "advanced"
       },
@@ -1124,7 +1124,7 @@
       "type": "bool",
       "ui": {
         "name": "Log Metrics to File",
-        "section": "System",
+        "section": "Logging",
         "description": "Enable the dedicated structured metrics log",
         "level": "advanced"
       },
@@ -1136,7 +1136,7 @@
       "type": "text",
       "ui": {
         "name": "Metrics Log File Path",
-        "section": "System",
+        "section": "Logging",
         "description": "Path to the structured metrics log file",
         "level": "advanced"
       },
@@ -1150,7 +1150,7 @@
       "max": 10000000,
       "ui": {
         "name": "Metrics Log Max Size (bytes)",
-        "section": "System",
+        "section": "Logging",
         "description": "Maximum size before metrics log rotation",
         "level": "advanced"
       },
@@ -1164,7 +1164,7 @@
       "max": 20,
       "ui": {
         "name": "Metrics Log Backup Count",
-        "section": "System",
+        "section": "Logging",
         "description": "Number of rotated metrics log files to keep",
         "level": "advanced"
       },
@@ -1178,7 +1178,7 @@
       "max": 3600,
       "ui": {
         "name": "Metrics Snapshot Interval (s)",
-        "section": "System",
+        "section": "Logging",
         "description": "How often to write structured runtime metrics",
         "level": "advanced"
       },
@@ -1190,7 +1190,7 @@
       "type": "bool",
       "ui": {
         "name": "Log to Server",
-        "section": "System",
+        "section": "Logging",
         "description": "Enable logging to server",
         "level": "advanced"
       },
@@ -1202,7 +1202,7 @@
       "type": "text",
       "ui": {
         "name": "Log Server",
-        "section": "System",
+        "section": "Logging",
         "description": "Hostname for remote log server",
         "level": "advanced"
       },
@@ -1214,7 +1214,7 @@
       "type": "text",
       "ui": {
         "name": "Log Server URL",
-        "section": "System",
+        "section": "Logging",
         "description": "URL for remote log server",
         "level": "advanced"
       },

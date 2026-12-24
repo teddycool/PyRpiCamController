@@ -254,7 +254,7 @@ DS18B20 note:
 - `ds18b20pin` in `hwconfig.py` is a runtime reference value.
 - The active 1-wire GPIO is configured at boot via `dtoverlay=w1-gpio,gpiopin=...`.
 - Changing only `hwconfig.py` does **not** switch the active DS18B20 pin; update boot overlay and reboot.
-- Both sensor IDs are configured separately in Basic Settings. The first
+- Both sensor IDs are configured separately in Advanced Settings. The first
   inside-box assignment is automatic only when exactly one sensor is detected;
   select IDs manually when several are connected.
 

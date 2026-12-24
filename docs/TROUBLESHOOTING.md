@@ -84,7 +84,7 @@ ls /sys/bus/w1/devices/28-*/w1_slave
 sudo journalctl -u camcontroller.service --since "10 minutes ago" | grep -i ds18b20
 ```
 
-In Basic Settings, check that each sensor role has the intended ID. Missing
+In Advanced Settings, check that each sensor role has the intended ID. Missing
 IDs remain selected rather than being replaced. Connect a replacement, select
 its ID, and apply the changes. If multiple sensors were present before the
 first assignment, select the inside-box sensor explicitly. If a sensor is
