@@ -47,6 +47,10 @@ När WiFi är konfigurerat finns två sätt att komma åt filer och inställning
 - **URL**: `http://[device-name].local`
 - **Vad det gör**: kamerainställningar, livevy, bildtagning
 - **När tillgängligt**: endast när enheten är ansluten till ditt WiFi
+- **Systeminformation**: På fliken Status visas Pi-modell, användbart systemminne,
+  konfigurerad kamera, operativsystem, kärna och arkitektur.
+- **Loggning**: Inställningar för fil- och mätvärdesloggar finns under
+  **Avancerade inställningar → Loggning**.
 
 ### Fildelning (SMB/Samba)
 - **Windows**: Öppna Utforskaren → `\\[device-name].local\shared`
@@ -64,7 +68,7 @@ När WiFi är konfigurerat finns två sätt att komma åt filer och inställning
 Kameran stöder två DS18B20-sensorer på den konfigurerade 1-Wire-bussen. Om
 ingen sensor har tilldelats sparas en ensam upptäckt sensor automatiskt som
 sensor inne i lådan. Om flera hittas väljer du sensor under
-**Grundinställningar → Temperatursensorer**. Välj den andra sensorn separat och
+**Avancerade inställningar → Temperatursensorer**. Välj den andra sensorn separat och
 ge den vid behov ett eget visningsnamn. Lämna den otilldelad om den inte behövs.
 
 Väljaren visar sensorernas stabila ID och behåller även en saknad tilldelning.

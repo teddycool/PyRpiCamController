@@ -46,6 +46,8 @@ Once WiFi is configured, your camera system provides two ways to access files an
 - **What it does**: Camera settings, live view, capture controls
 - **When available**: Only when connected to your WiFi network
 - **Language**: Use the top-right flag selector to switch between English and Swedish
+- **System information**: The Status tab shows the Pi model, usable RAM, configured camera, OS, kernel, and architecture.
+- **Logging**: Find file logging and metrics-log options under **Advanced Settings → Logging**.
 
 ### File Sharing (SMB/Samba)
 For the connection to work, use the address and credentials on the provided sticker.
@@ -64,7 +66,7 @@ For the connection to work, use the address and credentials on the provided stic
 The camera supports two DS18B20 sensors on its configured 1-Wire bus. With no
 saved assignment, a single detected sensor is saved automatically as the
 inside-box sensor. If several are detected, choose the inside-box sensor under
-**Basic Settings → Temperature sensors**. Select the second sensor separately
+**Advanced Settings → Temperature sensors**. Select the second sensor separately
 and optionally give it a display name; leave it unassigned if not needed.
 
 The selectors show each sensor's stable ID and retain missing assignments.

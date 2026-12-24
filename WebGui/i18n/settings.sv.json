@@ -1,9 +1,10 @@
 {
   "sections": {
     "System": "System",
+    "Logging": "Loggning",
     "Temperature sensors": "Temperatursensorer",
-    "Camera": "Kamera",
-    "Stream": "Ström",
+    "Camera": "Stillbilder",
+    "Stream": "Videoström",
     "Storage": "Lagring",
     "Home Assistant MQTT": "Home Assistant MQTT",
     "YouTube Live": "YouTube Live",
@@ -14,8 +15,8 @@
       "name": "Kameraläge",
       "description": "Kamerans driftläge",
       "options": {
-        "Cam": "Kamera",
-        "Stream": "Ström"
+        "Cam": "Stillbilder",
+        "Stream": "Videoström"
       }
     },
     "OtaEnable": {
@@ -24,7 +25,7 @@
     },
     "DeviceName": {
       "name": "Enhetsnamn",
-      "description": "Beskrivande namn för kameran (t.ex. 'Kök', 'Vardagsrum')"
+      "description": "Beskrivande namn för kameran"
     },
     "TemperatureSensors.inside_id": {
       "name": "Sensor inne i lådan",
@@ -43,7 +44,7 @@
       "description": "Publicera kamera- och systemstatus till en MQTT-broker"
     },
     "TelemetryMQTT.host": {
-      "name": "Broker-värd",
+      "name": "MQTT-broker",
       "description": "MQTT-brokerns värdnamn eller IP-adress"
     },
     "TelemetryMQTT.port": {
@@ -52,7 +53,7 @@
     },
     "TelemetryMQTT.username": {
       "name": "Broker-användarnamn",
-      "description": "Valfritt MQTT-användarnamn"
+      "description": "MQTT-användarnamn"
     },
     "TelemetryMQTT.device_id": {
       "name": "Enhets-ID",
@@ -92,11 +93,11 @@
     },
     "Cam.resolution": {
       "name": "Bildupplösning",
-      "description": "Kameraupplösning (bredd × höjd)"
+      "description": "Kamerans stillbildsupplösning (bredd × höjd)"
     },
     "Cam.timeslot": {
-      "name": "Intervall för bildtagning (s)",
-      "description": "Tid mellan bildtagningar i sekunder"
+      "name": "Intervall för stillbilder (s)",
+      "description": "Tid mellan stillbildstagningar i sekunder"
     },
     "Cam.white_balance_mode": {
       "name": "Vitbalansläge",
@@ -172,11 +173,11 @@
       "description": "Högsta antal segment att behålla innan äldsta tas bort"
     },
     "Stream.resolution": {
-      "name": "Strömningsupplösning",
-      "description": "Strömningsupplösning (bredd × höjd)"
+      "name": "Upplösning videoström",
+      "description": "Videoströmmens upplösning (bredd × höjd)"
     },
     "Stream.framerate": {
-      "name": "Bildfrekvens för strömning",
+      "name": "Bildfrekvens för videoströmmen",
       "description": "Antal bilder per sekund vid strömning"
     },
     "Stream.idle_framerate": {
@@ -193,15 +194,15 @@
     },
     "Stream.port": {
       "name": "Strömningsport",
-      "description": "Port för strömningsservern"
+      "description": "Port för videoströmningsservern"
     },
     "Stream.pagetitle": {
       "name": "Sidtitel",
-      "description": "Titel för strömningssidan"
+      "description": "Titel för sidan med videoströmmen"
     },
     "Stream.h1title": {
       "name": "Sidrubrik",
-      "description": "Rubrik på strömningssidan"
+      "description": "Rubrik på sidan med videoströmmen"
     },
     "Stream.slow_client_protection_enabled": {
       "name": "Koppla från långsamma klienter",

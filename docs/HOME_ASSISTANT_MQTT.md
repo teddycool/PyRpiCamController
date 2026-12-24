@@ -48,7 +48,7 @@ Configured flags describe settings, not guaranteed runtime success. Actual FPS i
 
 The existing environment-temperature discovery ID is unchanged and now
 represents the assigned inside-box sensor. The second sensor has a distinct
-stable `second_temp_c` discovery ID; its display name comes from Basic Settings.
+stable `second_temp_c` discovery ID; its display name comes from Advanced Settings.
 Saving a new name and applying/restarting republishes discovery without
 changing the entity ID. Both entities become unavailable when their readings
 are missing or stale.

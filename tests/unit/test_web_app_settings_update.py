@@ -4,6 +4,7 @@ import sys
 import json
 import threading
 from concurrent.futures import ThreadPoolExecutor
+from html.parser import HTMLParser
 from types import SimpleNamespace
 
 import pytest
@@ -62,7 +63,7 @@ def test_settings_form_uses_localized_schema_labels_and_option_text():
 
     swedish_html = client.get('/?level=basic&lang=sv').get_data(as_text=True)
     assert 'Kameraläge' in swedish_html
-    assert re.search(r'<option value="Cam"[^>]*>\s*Kamera\s*</option>', swedish_html)
+    assert re.search(r'<option value="Cam"[^>]*>\s*Stillbilder\s*</option>', swedish_html)
     assert re.search(r'>\s*EN\s*</a>', swedish_html)
     assert re.search(r'>\s*SV\s*</a>', swedish_html)
     assert 'lang=de' not in swedish_html
@@ -90,14 +91,124 @@ def test_sensor_controls_render_detected_and_missing_ids(sensor_settings):
     sensor_settings.set("TemperatureSensors.inside_id", "28-000000000003")
     sensor_settings.set("TemperatureSensors.second_name", "Brood chamber")
     client = web_app.app.test_client()
-    html = client.get("/?level=basic&lang=en").get_data(as_text=True)
+    basic = client.get("/?level=basic&lang=en").get_data(as_text=True)
+    assert 'id="TemperatureSensors.inside_id"' not in basic
+    html = client.get("/?level=advanced&lang=en").get_data(as_text=True)
     assert 'id="TemperatureSensors.inside_id"' in html
+    assert 'id="TemperatureSensors.second_id"' in html
+    assert 'id="TemperatureSensors.second_name"' in html
     assert 'value="28-000000000001"' in html
     assert '28-000000000003 (not detected)' in html
     assert 'Brood chamber:' in html
-    swedish = client.get("/?level=basic&lang=sv").get_data(as_text=True)
+    swedish = client.get("/?level=advanced&lang=sv").get_data(as_text=True)
     assert "Temperatursensorer" in swedish
     assert "hittades inte" in swedish
+
+
+class SectionNavigationParser(HTMLParser):
+    def __init__(self):
+        super().__init__()
+        self.in_shortcuts = False
+        self.shortcut_targets = []
+        self.sections = []
+        self.nav_label = None
+
+    def handle_starttag(self, tag, attrs):
+        attrs = dict(attrs)
+        classes = attrs.get("class", "").split()
+        if tag == "nav" and "section-shortcuts" in classes:
+            self.in_shortcuts = True
+            self.nav_label = attrs.get("aria-label")
+        elif tag == "a" and self.in_shortcuts:
+            self.shortcut_targets.append(attrs["href"].removeprefix("#"))
+        elif tag == "div" and "section" in classes:
+            self.sections.append(attrs.get("id"))
+
+    def handle_endtag(self, tag):
+        if tag == "nav":
+            self.in_shortcuts = False
+
+
+@pytest.mark.parametrize("level", ["status", "basic", "advanced", "homeassistant", "metrics", "docs"])
+@pytest.mark.parametrize(("language", "label"), [
+    ("en", "Jump to section"),
+    ("sv", "Hoppa till avsnitt"),
+])
+def test_shortcuts_match_visible_sections(level, language, label):
+    response = web_app.app.test_client().get(f"/?level={level}&lang={language}")
+    assert response.status_code == 200
+    parser = SectionNavigationParser()
+    parser.feed(response.get_data(as_text=True))
+    assert parser.nav_label == label
+    assert len(parser.shortcut_targets) == len(set(parser.shortcut_targets))
+    assert parser.shortcut_targets == parser.sections
+
+
+@pytest.mark.parametrize(("language", "heading"), [("en", "Logging"), ("sv", "Loggning")])
+def test_advanced_logging_section_contains_log_and_metrics_settings(language, heading):
+    client = web_app.app.test_client()
+    html = client.get(f"/?level=advanced&lang={language}").get_data(as_text=True)
+    match = re.search(
+        rf'<a href="#(section-settings-\d+)">{heading}</a>', html
+    )
+    assert match
+    section = html.split(f'<div class="section" id="{match.group(1)}">', 1)[1]
+    section = section.split('<div class="section" id=', 1)[0]
+    assert f'<h2 class="section-title">{heading}</h2>' in section
+    fields = {
+        "LogLevel", "LogToFile", "LogFilePath", "LogFileSize", "LogFileBuCount",
+        "MetricsLogToFile", "MetricsLogFilePath", "MetricsLogFileSize",
+        "MetricsLogBackupCount", "MetricsInterval",
+    }
+    assert set(re.findall(r'data-field="([^"]+)"', section)) == fields
+    assert 'data-field="LogToServer"' not in html
+    basic = client.get(f"/?level=basic&lang={language}").get_data(as_text=True)
+    assert 'data-field="LogLevel"' not in basic
+
+
+@pytest.mark.parametrize(("language", "heading", "camera_label"), [
+    ("en", "System Information", "Configured camera"),
+    ("sv", "Systeminformation", "Konfigurerad kamera"),
+])
+def test_status_shows_localized_system_info(tmp_path, monkeypatch, language, heading, camera_label):
+    model = tmp_path / "model"
+    model.write_text("Raspberry Pi 4 Model B Rev 1.5\0", encoding="utf-8")
+    meminfo = tmp_path / "meminfo"
+    meminfo.write_text("MemTotal:        1945600 kB\n", encoding="ascii")
+    os_release = tmp_path / "os-release"
+    os_release.write_text('PRETTY_NAME="Raspberry Pi OS (bookworm)"\n', encoding="utf-8")
+    monkeypatch.setattr(web_app, "DEVICE_MODEL_PATH", model)
+    monkeypatch.setattr(web_app, "MEMINFO_PATH", meminfo)
+    monkeypatch.setattr(web_app, "OS_RELEASE_PATH", os_release)
+    monkeypatch.setattr(web_app, "hardware_config", {"CamChip": "PiCam3"})
+    monkeypatch.setattr(web_app.platform, "release", lambda: "6.1-test")
+    monkeypatch.setattr(web_app.platform, "machine", lambda: "aarch64")
+
+    html = web_app.app.test_client().get(f"/?level=status&lang={language}").get_data(as_text=True)
+    assert html.index('id="section-updates"') < html.index('id="section-system-info"')
+    assert f'<a href="#section-system-info">{heading}</a>' in html
+    section = html.split('id="section-system-info"', 1)[1].split('</dl>', 1)[0]
+    for text in (heading, camera_label, "Raspberry Pi 4 Model B Rev 1.5", "1.86 GiB",
+                 "PiCam3", "Raspberry Pi OS (bookworm)", "6.1-test", "aarch64"):
+        assert text in section
+
+
+def test_status_marks_unavailable_system_info_and_logs_failures(tmp_path, monkeypatch):
+    meminfo = tmp_path / "meminfo"
+    meminfo.write_text("MemTotal: invalid\n", encoding="ascii")
+    os_release = tmp_path / "os-release"
+    os_release.write_text('PRETTY_NAME="unterminated\n', encoding="utf-8")
+    monkeypatch.setattr(web_app, "DEVICE_MODEL_PATH", tmp_path / "missing-model")
+    monkeypatch.setattr(web_app, "MEMINFO_PATH", meminfo)
+    monkeypatch.setattr(web_app, "OS_RELEASE_PATH", os_release)
+    monkeypatch.setattr(web_app, "hardware_config", {})
+    warnings = []
+    monkeypatch.setattr(web_app.WEB_LOGGER, "warning", lambda *args: warnings.append(args))
+
+    html = web_app.app.test_client().get("/?level=status&lang=sv").get_data(as_text=True)
+    section = html.split('id="section-system-info"', 1)[1].split('</dl>', 1)[0]
+    assert section.count("Inte tillgängligt") == 4
+    assert len(warnings) == 3
 
 
 def test_sensor_updates_reject_duplicate_and_invalid_ids(sensor_settings):

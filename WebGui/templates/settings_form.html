@@ -190,25 +190,79 @@ The project is licensed under GNU GPLv3, check the LICENSE file for details.
             color: #6c757d !important;
         }
         .tabs {
-            display: flex;
+            display: grid;
+            grid-template-columns: repeat(6, minmax(0, 1fr));
             margin-bottom: 20px;
             border-bottom: 2px solid var(--border-light);
             background: var(--background-white);
             border-radius: 8px 8px 0 0;
-            overflow-x: auto;
         }
         .tab {
-            padding: 15px 28px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            min-width: 0;
+            padding: 12px 6px;
             background: var(--background-light);
             border: none;
             cursor: pointer;
             text-decoration: none;
             color: var(--dark-text);
             font-weight: 600;
+            font-size: 0.9rem;
             transition: all 0.3s ease;
             position: relative;
-            flex-shrink: 0;
-            white-space: nowrap;
+            line-height: 1.25;
+            text-align: center;
+            overflow-wrap: anywhere;
+        }
+        @media (max-width: 900px) {
+            .tabs {
+                grid-template-columns: repeat(3, minmax(0, 1fr));
+            }
+        }
+        @media (max-width: 700px) {
+            body {
+                padding: 10px;
+            }
+            .container {
+                padding: 15px;
+            }
+            .header-row {
+                flex-wrap: wrap;
+            }
+            .header-row h1 {
+                flex: 1 1 100%;
+                min-width: 0;
+            }
+            .language-switch {
+                margin-left: auto;
+            }
+        }
+        @media (max-width: 420px) {
+            .tabs {
+                grid-template-columns: repeat(2, minmax(0, 1fr));
+            }
+        }
+        .section-shortcuts {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 8px;
+            margin: 0 0 20px;
+        }
+        .section-shortcuts a {
+            padding: 6px 10px;
+            border: 1px solid var(--border-light);
+            border-radius: 6px;
+            color: var(--primary-color);
+            background: var(--background-light);
+            text-decoration: none;
+        }
+        .section-shortcuts a:hover,
+        .section-shortcuts a:focus-visible {
+            text-decoration: underline;
+            outline: 2px solid var(--primary-color);
+            outline-offset: 2px;
         }
         .ha-beta-banner {
             background: #fff3cd;
@@ -392,6 +446,20 @@ The project is licensed under GNU GPLv3, check the LICENSE file for details.
         .info-item label {
             font-weight: 500;
             color: #555;
+        }
+        .system-info-list {
+            display: grid;
+            grid-template-columns: minmax(0, 1fr) minmax(0, 2fr);
+            gap: 8px 16px;
+            margin: 0;
+        }
+        .system-info-list dt {
+            font-weight: 500;
+            color: #555;
+        }
+        .system-info-list dd {
+            margin: 0;
+            overflow-wrap: anywhere;
         }
         .fps-value {
             font-weight: bold;
@@ -1337,10 +1405,30 @@ The project is licensed under GNU GPLv3, check the LICENSE file for details.
             {% endif %}
         {% endwith %}
         
+        <nav class="section-shortcuts" aria-label="{{ i18n.get('ui', {}).get('section_shortcuts', 'Jump to section') }}">
+            {% if current_level == 'status' %}
+            <a href="#section-local-stream">{{ i18n.get('section', {}).get('local_stream', '📹 Local Stream') }}</a>
+            <a href="#section-updates">{{ i18n.get('section', {}).get('updates', '📦 Updates (OTA)') }}</a>
+            <a href="#section-system-info">{{ i18n.get('section', {}).get('system_info', 'System Information') }}</a>
+            {% elif current_level == 'metrics' %}
+            <a href="#section-metrics">{{ i18n.get('section', {}).get('metrics_history', '📈 Metrics History') }}</a>
+            {% elif current_level == 'docs' %}
+            <a href="#section-docs">{{ i18n.get('section', {}).get('documentation', '📖 Documentation') }}</a>
+            {% else %}
+            {% if current_level == 'homeassistant' %}
+            <a href="#section-mqtt-credentials">{{ i18n.get('homeassistant', {}).get('section_title', 'Home Assistant MQTT credentials and discovery') }}</a>
+            {% endif %}
+            {% for section_name in grouped_schema %}
+            <a href="#section-settings-{{ loop.index }}">{{ section_name }}</a>
+            {% endfor %}
+            {% endif %}
+            <a href="#section-apply">{{ i18n.get('section', {}).get('apply_changes', '⚙️ Apply Changes') }}</a>
+        </nav>
+
         <div class="settings-form">
             {% if current_level == 'status' %}
             <!-- Streaming Status Panel -->
-            <div class="section streaming-controls">
+            <div class="section streaming-controls" id="section-local-stream">
                 <h3 class="section-title">{{ i18n.get('section', {}).get('local_stream', '📹 Local Stream') }}</h3>
                 <div class="section-content">
                     <div class="stream-status" id="streamStatus">
@@ -1412,7 +1500,7 @@ The project is licensed under GNU GPLv3, check the LICENSE file for details.
             </div>
 
             <!-- Software Updates Panel -->
-            <div class="section updates">
+            <div class="section updates" id="section-updates">
                 <h3 class="section-title">{{ i18n.get('section', {}).get('updates', '📦 Updates (OTA)') }}</h3>
                 <div class="section-content">
                     <div class="update-status" id="updateStatus">
@@ -1469,8 +1557,27 @@ The project is licensed under GNU GPLv3, check the LICENSE file for details.
                     </div>
                 </div>
             </div>
+            <div class="section" id="section-system-info">
+                <h3 class="section-title">{{ i18n.get('section', {}).get('system_info', 'System Information') }}</h3>
+                <div class="section-content">
+                    <dl class="system-info-list">
+                        <dt>{{ i18n.get('system_info', {}).get('pi_model', 'Raspberry Pi model') }}</dt>
+                        <dd>{{ system_info.pi_model or i18n.get('system_info', {}).get('unavailable', 'Unavailable') }}</dd>
+                        <dt>{{ i18n.get('system_info', {}).get('memory', 'Usable RAM') }}</dt>
+                        <dd>{{ system_info.memory or i18n.get('system_info', {}).get('unavailable', 'Unavailable') }}</dd>
+                        <dt>{{ i18n.get('system_info', {}).get('camera', 'Configured camera') }}</dt>
+                        <dd>{{ system_info.camera or i18n.get('system_info', {}).get('unavailable', 'Unavailable') }}</dd>
+                        <dt>{{ i18n.get('system_info', {}).get('os', 'Operating system') }}</dt>
+                        <dd>{{ system_info.os or i18n.get('system_info', {}).get('unavailable', 'Unavailable') }}</dd>
+                        <dt>{{ i18n.get('system_info', {}).get('kernel', 'Kernel') }}</dt>
+                        <dd>{{ system_info.kernel or i18n.get('system_info', {}).get('unavailable', 'Unavailable') }}</dd>
+                        <dt>{{ i18n.get('system_info', {}).get('architecture', 'Architecture') }}</dt>
+                        <dd>{{ system_info.architecture or i18n.get('system_info', {}).get('unavailable', 'Unavailable') }}</dd>
+                    </dl>
+                </div>
+            </div>
             {% elif current_level == 'metrics' %}
-            <div class="section metrics-panel">
+            <div class="section metrics-panel" id="section-metrics">
                 <h3 class="section-title">{{ i18n.get('section', {}).get('metrics_history', '📈 Metrics History') }}</h3>
                 <div class="section-content">
                     <div class="metrics-toolbar">
@@ -1539,7 +1646,7 @@ The project is licensed under GNU GPLv3, check the LICENSE file for details.
             </div>
             {% elif current_level == 'docs' %}
             <!-- Documentation Tab -->
-            <div class="section docs-panel">
+            <div class="section docs-panel" id="section-docs">
                 <h3 class="section-title">{{ i18n.get('section', {}).get('documentation', '📖 Documentation') }}</h3>
                 <div class="section-content">
                     <div class="docs-layout">
@@ -1583,7 +1690,7 @@ The project is licensed under GNU GPLv3, check the LICENSE file for details.
             </div>
             {% endif %}
             {% if current_level == 'homeassistant' %}
-            <div class="section">
+            <div class="section" id="section-mqtt-credentials">
                 <h2 class="section-title">{{ i18n.get('homeassistant', {}).get('section_title', 'Home Assistant MQTT credentials and discovery') }}</h2>
                 <div class="section-content">
                     <div class="form-group">
@@ -1601,7 +1708,7 @@ The project is licensed under GNU GPLv3, check the LICENSE file for details.
             </div>
             {% endif %}
             {% for section_name, section_fields in grouped_schema.items() %}
-            <div class="section">
+            <div class="section" id="section-settings-{{ loop.index }}">
                 <h2 class="section-title">{{ section_name }}</h2>
                 <div class="section-content">
                     {% for field_path, field_info in section_fields %}
@@ -1690,7 +1797,7 @@ The project is licensed under GNU GPLv3, check the LICENSE file for details.
             {% endif %}
 
             <!-- Apply Changes Panel -->
-            <div class="section apply-changes">
+            <div class="section apply-changes" id="section-apply">
                 <h3 class="section-title">{{ i18n.get('section', {}).get('apply_changes', '⚙️ Apply Changes') }}</h3>
                 <div class="section-content">
                     <div class="changes-status" id="changesStatus">

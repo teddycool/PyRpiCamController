@@ -19,6 +19,8 @@ import fcntl
 import re
 import statistics
 import importlib
+import platform
+import shlex
 from typing import Any
 from logging.handlers import RotatingFileHandler
 from pathlib import Path
@@ -44,6 +46,9 @@ SERVICE_ACTION_LOCK_FILE = '/tmp/cam_service_action.lock'
 SERVICE_ACTION_METRICS_FILE = '/tmp/cam_service_action_metrics.json'
 SERVICE_ACTION_METRICS_LOCK_FILE = '/tmp/cam_service_action_metrics.lock'
 SERVICE_ACTION_METRICS_MAX_ACTIONS = 32
+DEVICE_MODEL_PATH = Path('/proc/device-tree/model')
+MEMINFO_PATH = Path('/proc/meminfo')
+OS_RELEASE_PATH = Path('/etc/os-release')
 FS_HEALTH_SOURCES = [
     WEB_LOG_DIR / 'cam.log',
     WEB_LOG_DIR / 'cam-metrics.log',
@@ -579,6 +584,7 @@ WEB_LOGGER = _setup_web_logger()
 
 SECTION_ORDER = [
     'System',
+    'Logging',
     'Temperature sensors',
     'Camera',
     'Stream',
@@ -1156,6 +1162,43 @@ def _derive_fs_health_from_logs(max_signals: int = 40):
         'generated_at': time.strftime('%Y-%m-%d %H:%M:%S'),
     }
 
+def _system_info():
+    info = {
+        'pi_model': None,
+        'memory': None,
+        'camera': hardware_config.get('CamChip') or None,
+        'os': None,
+        'kernel': platform.release() or None,
+        'architecture': platform.machine() or None,
+    }
+    try:
+        info['pi_model'] = DEVICE_MODEL_PATH.read_text(encoding='utf-8').strip('\x00 \t\r\n') or None
+    except (OSError, UnicodeError) as exc:
+        WEB_LOGGER.warning('Unable to read Raspberry Pi model: %s', exc)
+
+    try:
+        meminfo = MEMINFO_PATH.read_text(encoding='ascii')
+        match = re.search(r'^MemTotal:\s+(\d+)\s+kB\s*$', meminfo, re.MULTILINE)
+        if not match or int(match.group(1)) <= 0:
+            raise ValueError('invalid or missing MemTotal')
+        info['memory'] = f"{int(match.group(1)) / (1024 * 1024):.2f} GiB"
+    except (OSError, UnicodeError, ValueError) as exc:
+        WEB_LOGGER.warning('Unable to read total system memory: %s', exc)
+
+    try:
+        os_release = OS_RELEASE_PATH.read_text(encoding='utf-8')
+        match = re.search(r'^PRETTY_NAME=(.*)$', os_release, re.MULTILINE)
+        if not match:
+            raise ValueError('missing PRETTY_NAME')
+        value = shlex.split(match.group(1))
+        if len(value) != 1 or not value[0]:
+            raise ValueError('invalid PRETTY_NAME')
+        info['os'] = value[0]
+    except (OSError, UnicodeError, ValueError) as exc:
+        WEB_LOGGER.warning('Unable to read operating system information: %s', exc)
+    return info
+
+
 @app.route("/", methods=["GET"])
 def index():
     """Render the status, settings, and documentation tabs."""
@@ -1174,7 +1217,7 @@ def index():
     grouped_by_section = {}
     current_values = {}
     field_translations = i18n.get('fields', {})
-    detected_sensors = temperature_sensors.discover_sensors() if level == 'basic' else []
+    detected_sensors = temperature_sensors.discover_sensors() if level == 'advanced' else []
     
     for field, schema_info in ui_schema.items():
         schema_info = dict(schema_info)
@@ -1239,6 +1282,7 @@ def index():
         webgui_locale=WEBGUI_LANGUAGES[current_lang].get('locale', current_lang),
         i18n=i18n,
         hostname=hostname,
+        system_info=_system_info() if level == 'status' else None,
         second_temperature_name=manager.get('TemperatureSensors.second_name', '').strip(),
     ))
 
